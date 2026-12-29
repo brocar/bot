@@ -4,6 +4,7 @@ import { DESKTOP_PLATFORMS, type DesktopPlatform } from '@sim/desktop-bridge'
 import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { generateId } from '@sim/utils/id'
+import { workerDirectoryNameSchema } from '@sim/worker-protocol'
 import { type NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import {
@@ -93,6 +94,7 @@ import { chatTurnSurface, recordMemberActivity } from '@/lib/organizations/membe
 import { isWorkspaceCapabilityWithheld } from '@/lib/permission-groups/capability-assertions'
 import { capabilityRefusalResponse } from '@/lib/permission-groups/capability-response'
 import { captureServerEvent } from '@/lib/posthog/server'
+import { requireWorkerTarget } from '@/lib/workers/application/target'
 import { resolveWorkflowIdForUser } from '@/lib/workflows/utils'
 import {
   getUserEntityPermissions,
@@ -137,6 +139,8 @@ const ChatMessageSchema = z
     chatId: z.string().optional(),
     workflowId: z.string().optional(),
     workspaceId: z.string().optional(),
+    workerId: z.string().uuid().optional(),
+    workerDirectory: workerDirectoryNameSchema.optional(),
     organizationId: z.string().min(1).max(200).optional(),
     workflowName: z.string().optional(),
     model: z.string().optional().default(DEFAULT_MODEL),
@@ -202,6 +206,25 @@ const ChatMessageSchema = z
       .optional(),
   })
   .superRefine((body, ctx) => {
+    if (body.workerDirectory !== undefined && !body.workerId)
+      ctx.addIssue({
+        code: 'custom',
+        message: 'workerDirectory requires workerId',
+        path: ['workerDirectory'],
+      })
+    if (
+      body.workerId &&
+      (body.mode !== 'agent' ||
+        !body.workspaceId ||
+        body.organizationId ||
+        body.workflowId ||
+        body.workflowName)
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Worker selection requires a workspace agent turn',
+        path: ['workerId'],
+      })
     if (body.assistantSearchLevel !== undefined && body.mode !== 'assistant')
       ctx.addIssue({
         code: 'custom',
@@ -802,6 +825,24 @@ export async function handleUnifiedChatPost(req: NextRequest) {
     const authenticatedUserEmail = session.user.email
 
     const body = ChatMessageSchema.parse(await req.json())
+    if (body.workerId && body.workspaceId) {
+      try {
+        await requireWorkerTarget({
+          workspaceId: body.workspaceId,
+          userId: authenticatedUserId,
+          workerId: body.workerId,
+          workerDirectory: body.workerDirectory,
+          sessionId: session.session.id,
+        })
+      } catch (error) {
+        const rejection = asOrchestrationError(error)
+        if (!rejection) throw error
+        return NextResponse.json(
+          { error: 'Worker target is unavailable' },
+          { status: statusForOrchestrationError(rejection.code) }
+        )
+      }
+    }
     // Admission records a send's own effort as the chat's explicit choice.
     const effortChoice = body.mode === 'assistant' ? undefined : body.effort
     if (body.mode === 'plan' && !(await isPlanModeEnabled(authenticatedUserId)))
@@ -1190,6 +1231,8 @@ export async function handleUnifiedChatPost(req: NextRequest) {
       if (body.mode === 'assistant' || branch.kind === 'organization')
         executionContext.assistantSearch = body.assistantSearch
 
+      executionContext.workerId = body.workerId
+      executionContext.workerDirectory = body.workerDirectory
       executionContext.userPermission = userPermission ?? undefined
       executionContext.chatPolicy = chatPolicy
       const invocation = authoringInvocation({ chatId: actualChatId, workspaceId })
@@ -1332,6 +1375,8 @@ export async function handleUnifiedChatPost(req: NextRequest) {
             recovery: {
               kind: 'interactive_stream',
               resourceAuthoringVersion,
+              workerId: body.workerId,
+              workerDirectory: body.workerDirectory,
               request: { ...requestPayload, messageId: userMessageId, chatId: actualChatId },
               workerRoute: branch.workerRoute,
               clientToolPickupExpected,

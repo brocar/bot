@@ -632,6 +632,9 @@ export function createUploadSessionAuthBinding(
   options: { executorDelegationAudience?: string; copilotDelegationAudience?: string } = {}
 ): UploadSessionAuthBinding {
   switch (principal.kind) {
+    case 'worker_device':
+    case 'worker_enrollment':
+      throw new UploadSessionError('forbidden', 'Worker credentials cannot create uploads')
     case 'resource_delegated':
       throw new UploadSessionError(
         'forbidden',

@@ -17,8 +17,10 @@ const logger = createLogger('SandboxAgent')
 const SHUTDOWN_FLUSH_MS = 1_000
 
 async function serve(): Promise<void> {
+  const socket = process.env.SIM_SANDBOX_AGENT_SOCKET
   const config = readAgentConfig(process.env)
   const accounts = resolveAccounts(config.userDirectories)
+  if (socket) accounts.identityFor('user').cwd = process.cwd()
   const fileWorker = new FileWorker(accounts.identityFor('user'), config.baseEnvironment)
   const processes = new ProcessTable(accounts, config.baseEnvironment, fileWorker)
   let stopping = false
@@ -45,13 +47,15 @@ async function serve(): Promise<void> {
     startAgentServer({
       tokenSha256: config.tokenSha256,
       host,
+      socket,
       port: config.port,
       files: fileWorker,
       processes,
       lifetime,
       networkGate,
     })
-  const server = config.host ? listen(config.host) : await listenOnEveryAddress(listen)
+  const server =
+    socket || config.host ? listen(config.host || 'localhost') : await listenOnEveryAddress(listen)
   if (process.pid === 1) {
     // With `shareProcessNamespace: true` the pod's pause container is PID 1 and reaps orphans;
     // the agent cannot, so as PID 1 every exited grandchild stays a zombie.

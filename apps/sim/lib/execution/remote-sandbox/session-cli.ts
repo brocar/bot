@@ -59,6 +59,21 @@ export class SessionCliVerificationError extends Error {
   }
 }
 
+/** Native sessions keep the deployment CLI out of the user's project and home. */
+export function sessionCliForHandle(
+  sandbox: SandboxHandle,
+  cli: NonNullable<SandboxSessionRequest['cli']>
+) {
+  const scratch = sandbox.workerScratch
+  if (!scratch) return cli
+  const relocate = (path: string) => posix.join(scratch, posix.relative('/home/user', path))
+  return {
+    ...cli,
+    path: relocate(cli.path),
+    ...(cli.runtime ? { runtime: { ...cli.runtime, path: relocate(cli.runtime.path) } } : {}),
+  }
+}
+
 const verifications = new WeakMap<
   NonNullable<SandboxSessionRequest['cli']>,
   SessionCliVerification
@@ -105,6 +120,7 @@ export async function ensureSessionCli(
     if (remaining <= 0) throw new DOMException('timeout', 'AbortError')
     return remaining
   }
+  cli = sessionCliForHandle(sandbox, cli)
   const verification = sessionCliVerification(cli)
   /**
    * A handle that verifies at launch checks through its own supervisor, which the user's shell

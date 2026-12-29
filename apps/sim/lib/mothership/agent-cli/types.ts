@@ -2,6 +2,7 @@ import type { Principal } from '@sim/auth/principal'
 import type { BillingAttributionSnapshot } from '@/lib/billing/core/attribution'
 import type { CopilotChatDelegationContext } from '@/lib/mothership/auth/application-delegation'
 import type { AgentCliRawResult } from '@/lib/mothership/generated/agent-cli'
+import type { WorkbenchTargetRunner } from '@/lib/mothership/tools/worker-target'
 import type { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
 
 /**
@@ -39,6 +40,7 @@ export interface AgentCliRuntime {
   /** The human the command acts as — reference resolution and grants scope to them. */
   userId: string
   chatId?: string
+  withWorkbenchTarget?: WorkbenchTargetRunner
   /**
    * The invocation's secret provenance, which model egress redacts the result with. Egress
    * matches whole secrets, so an engine that clips or splits text it read redacts it here first.

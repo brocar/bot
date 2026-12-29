@@ -46,6 +46,7 @@ export async function executeFileCopyCliRequest(
     ...(context.signal ? { signal: context.signal } : {}),
   }
   return executePreparedCliRequest(request, {
+    withWorkbenchTarget: context.withWorkbenchTarget,
     identity,
     sessionKey,
     files,

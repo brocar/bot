@@ -1,3 +1,4 @@
+import { workerDirectoryNameSchema } from '@sim/worker-protocol'
 import { z } from 'zod'
 import { persistedContentBlockSchema } from '@/lib/api/contracts/copilot-messages'
 import {
@@ -175,9 +176,15 @@ export const mothershipChatPostEnvelopeSchema = z
     chatId: z.string().optional(),
     workflowId: z.string().optional(),
     workspaceId: z.string().optional(),
+    workerId: z.string().uuid().optional(),
+    workerDirectory: workerDirectoryNameSchema.optional(),
     organizationId: z.string().optional(),
   })
   .passthrough()
+  .refine((body) => body.workerDirectory === undefined || !!body.workerId, {
+    message: 'workerDirectory requires workerId',
+    path: ['workerDirectory'],
+  })
 
 export const adminMothershipQuerySchema = z
   .object({

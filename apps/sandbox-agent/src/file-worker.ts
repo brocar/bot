@@ -223,7 +223,7 @@ export class FileWorker {
   }
 
   private resolve(path: string): string {
-    return resolveSandboxAgentFilePath(path, this.identity.home)
+    return resolveSandboxAgentFilePath(path, this.identity.cwd ?? this.identity.home)
   }
 
   async read(

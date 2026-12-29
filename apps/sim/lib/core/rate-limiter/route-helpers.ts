@@ -61,7 +61,8 @@ async function enforceIpRateLimitWithPolicy(
   request: NextRequest,
   config: TokenBucketConfig,
   unresolvedClientPolicy: 'deny' | 'defer',
-  resourceId?: string
+  resourceId?: string,
+  options?: { failClosed?: boolean }
 ): Promise<NextResponse | null> {
   const ip = getClientIp(request)
   if (!ip) {
@@ -76,7 +77,9 @@ async function enforceIpRateLimitWithPolicy(
   }
   const scope = resourceId ? `resource:${resourceId}:` : ''
   const key = `route:${bucketName}:${scope}ip:${ip}`
-  const { allowed, resetAt } = await rateLimiter.checkRateLimitDirect(key, config)
+  const { allowed, resetAt } = options
+    ? await rateLimiter.checkRateLimitDirect(key, config, options)
+    : await rateLimiter.checkRateLimitDirect(key, config)
   if (allowed) return null
   logger.warn('IP rate limit exceeded', { bucket: bucketName, resourceId, ip })
   return buildRateLimitResponse(resetAt)
@@ -86,9 +89,10 @@ async function enforceIpRateLimitWithPolicy(
 export async function enforceIpRateLimit(
   bucketName: string,
   request: NextRequest,
-  config: TokenBucketConfig = DEFAULT_PUBLIC_IP_ROUTE_LIMIT
+  config: TokenBucketConfig = DEFAULT_PUBLIC_IP_ROUTE_LIMIT,
+  options?: { failClosed?: boolean }
 ): Promise<NextResponse | null> {
-  return enforceIpRateLimitWithPolicy(bucketName, request, config, 'deny')
+  return enforceIpRateLimitWithPolicy(bucketName, request, config, 'deny', undefined, options)
 }
 
 /**
@@ -148,10 +152,13 @@ export async function enforceRecipientRateLimit(
 export async function enforceResourceRateLimit(
   bucketName: string,
   resourceId: string,
-  config: TokenBucketConfig
+  config: TokenBucketConfig,
+  options?: { failClosed?: boolean }
 ): Promise<NextResponse | null> {
   const key = `route:${bucketName}:resource:${resourceId}`
-  const { allowed, resetAt } = await rateLimiter.checkRateLimitDirect(key, config)
+  const { allowed, resetAt } = options
+    ? await rateLimiter.checkRateLimitDirect(key, config, options)
+    : await rateLimiter.checkRateLimitDirect(key, config)
   if (allowed) return null
   logger.warn('Resource rate limit exceeded', { bucket: bucketName, resourceId })
   return buildRateLimitResponse(resetAt)

@@ -18,6 +18,7 @@ interface PreparedCliInvocation {
   identity: EmbeddedCliIdentity
   sessionKey: string | null
   files?: ReturnType<typeof createWorkbenchFileProvenance>
+  withWorkbenchTarget?: AgentCliExecutionContext['withWorkbenchTarget']
   resources: ResourceChange[]
   augment(invocation: AgentCliAugmentationInvocation): Promise<AgentCliRawResult>
   curate?(result: AgentCliRawResult): Promise<AgentCliRawResult>
@@ -40,7 +41,7 @@ export async function executePreparedCliRequest(
   request: AgentCliRequest,
   prepared: PreparedCliInvocation
 ): Promise<AgentCliRawResult> {
-  const { identity, sessionKey, files, resources } = prepared
+  const { identity, sessionKey, files, resources, withWorkbenchTarget } = prepared
   const { invocation, sink } = request
   identity.signal?.throwIfAborted()
   let result: AgentCliRawResult
@@ -52,7 +53,7 @@ export async function executePreparedCliRequest(
     result = await withCopilotSpan(TraceSpan.CopilotCliInvoke, undefined, () =>
       invocation.kind === 'augmentation'
         ? prepared.augment(invocation)
-        : runCli(invocation.argv, identity, sessionKey, files)
+        : runCli(invocation.argv, identity, sessionKey, files, withWorkbenchTarget)
     )
     if (invocation.kind === 'cli' && prepared.curate) result = await prepared.curate(result)
   }
@@ -62,8 +63,10 @@ export async function executePreparedCliRequest(
     result = { ...result, resources: prepared.projectResources(result.resources) }
   }
   return sink
-    ? withCopilotSpan(TraceSpan.CopilotCliSink, undefined, () =>
-        applySink(sink, sessionKey, result, identity.signal, files?.observeOutput)
-      )
+    ? withCopilotSpan(TraceSpan.CopilotCliSink, undefined, () => {
+        const publish = () =>
+          applySink(sink, sessionKey, result, identity.signal, files?.observeOutput)
+        return withWorkbenchTarget ? withWorkbenchTarget(publish) : publish()
+      })
     : result
 }

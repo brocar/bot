@@ -43,6 +43,15 @@ The list covers the events Sim records, not every operation in Sim. An entry can
 | `chat.access_failed` | A visitor to a deployed chat failed its password, email code, or sign-in check. |
 | `file.share_access_failed` | A visitor to a shared file failed its password, email code, or sign-in check. |
 
+## Worker enrollment
+
+| Event | Meaning |
+| --- | --- |
+| `worker_enrollment.issued` | A workspace administrator issued a short-lived worker join code. |
+| `worker_enrollment.revoked` | A workspace administrator invalidated an unused worker join code. |
+| `worker.enrolled` | A worker device joined a workspace using a worker join code. |
+| `worker.revoked` | A worker device's workspace access was revoked. |
+
 ## API keys and connected apps
 
 | Event | Meaning |

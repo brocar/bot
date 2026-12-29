@@ -1,0 +1,29 @@
+{
+  "name": "@sim/worker",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "imports": {
+    "#worker/*": "./src/*.ts"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "scripts": {
+    "start": "bun --no-env-file src/main.ts",
+    "build": "bun build --target=bun src/main.ts --outdir dist",
+    "type-check": "bun check"
+  },
+  "dependencies": {
+    "@sim/sandbox-agent-protocol": "workspace:*",
+    "@sim/utils": "workspace:*",
+    "@sim/worker-protocol": "workspace:*",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@sim/tsconfig": "workspace:*",
+    "@types/bun": "1.5.0",
+    "@types/node": "24.19.2"
+  }
+}

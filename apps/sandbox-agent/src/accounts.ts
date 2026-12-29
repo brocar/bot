@@ -9,6 +9,7 @@ const logger = createLogger('SandboxAgentAccounts')
 
 /** Who a child runs as. `uid`/`gid` are present only when the agent switches identity. */
 export interface ProcessIdentity {
+  cwd?: string
   name: string
   home: string
   uid?: number

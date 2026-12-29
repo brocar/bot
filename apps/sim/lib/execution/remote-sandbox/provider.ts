@@ -3,6 +3,8 @@ import { daytonaProvider } from '@/lib/execution/remote-sandbox/daytona'
 import { e2bProvider } from '@/lib/execution/remote-sandbox/e2b'
 import { kubernetesProvider } from '@/lib/execution/remote-sandbox/kubernetes/provider'
 import type { SandboxProvider, SandboxProviderId } from '@/lib/execution/remote-sandbox/types'
+import { workerProvider } from '@/lib/execution/remote-sandbox/worker'
+import { currentWorkerTarget } from '@/lib/workers/target'
 
 /**
  * The known sandbox providers. Keyed by {@link SandboxProviderId}, so adding an
@@ -13,6 +15,7 @@ const PROVIDERS: Record<SandboxProviderId, SandboxProvider> = {
   e2b: e2bProvider,
   daytona: daytonaProvider,
   kubernetes: kubernetesProvider,
+  worker: workerProvider,
 }
 
 /**
@@ -36,5 +39,5 @@ export function getSandboxProvider(id: string): SandboxProvider | undefined {
  * `SANDBOX_PROVIDER` and redeploy; in-flight executions are unaffected.
  */
 export function resolveProvider(): SandboxProvider {
-  return PROVIDERS[getSelectedSandboxProviderId()]
+  return currentWorkerTarget() ? workerProvider : PROVIDERS[getSelectedSandboxProviderId()]
 }

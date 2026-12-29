@@ -22,6 +22,10 @@ export interface ToolExecutionContext {
   userId: string
   workflowId: string
   workspaceId?: string
+  /** Sim-only code execution target selected and validated at turn admission. */
+  workerId?: string
+  /** Named worker directory; omission keeps execution temporary. */
+  workerDirectory?: string
   organizationId?: string
   chatOrganizationId?: string
   targetWorkspaceId?: string

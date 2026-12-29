@@ -59,6 +59,12 @@ const EVENTS: Readonly<Record<string, Partial<Record<Action, string>>>> = {
     FILE_SHARE_ACCESS_FAILED:
       'A visitor to a shared file failed its password, email code, or sign-in check.',
   },
+  'Worker enrollment': {
+    WORKER_ENROLLMENT_ISSUED: 'A workspace administrator issued a short-lived worker join code.',
+    WORKER_ENROLLMENT_REVOKED: 'A workspace administrator invalidated an unused worker join code.',
+    WORKER_ENROLLED: 'A worker device joined a workspace using a worker join code.',
+    WORKER_REVOKED: "A worker device's workspace access was revoked.",
+  },
   'API keys and connected apps': {
     API_KEY_CREATED: 'A workspace API key was created.',
     API_KEY_UPDATED: 'A workspace API key was renamed.',

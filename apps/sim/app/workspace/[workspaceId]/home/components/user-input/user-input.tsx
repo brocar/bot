@@ -15,6 +15,7 @@ import { Chip, cn, toast, Tooltip } from '@sim/emcn'
 import { Paperclip, Plus, Slash } from '@sim/emcn/icons'
 import { createLogger } from '@sim/logger'
 import { useParams } from 'next/navigation'
+import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import { getMothershipAttachmentPreviewUrl } from '@/lib/mothership/chat/attachment-preview'
 import { UNAVAILABLE_CONTEXT_NOTICE } from '@/lib/mothership/chat/context'
 import { MOTHERSHIP_ADD_CONTEXT_EVENT } from '@/lib/mothership/events'
@@ -32,6 +33,7 @@ import {
   SendButton,
   usePromptEditor,
 } from '@/app/workspace/[workspaceId]/home/components/user-input/components'
+import { ExecutionTargetSelector } from '@/app/workspace/[workspaceId]/home/components/user-input/components/execution-target-selector'
 import { InputToolbar } from '@/app/workspace/[workspaceId]/home/components/user-input/components/input-toolbar'
 import { usePromptHistory } from '@/app/workspace/[workspaceId]/home/components/user-input/hooks/use-prompt-history'
 import { handleMothershipAddContextEvent } from '@/app/workspace/[workspaceId]/home/components/user-input/mothership-context-event'
@@ -66,6 +68,7 @@ interface UserInputProps {
   onPlanChange?: () => void
   defaultValue?: string
   draftScopeKey?: string
+  executionTargetScope?: string
   /** Returning false synchronously preserves the draft when a surface rejects submission. */
   onSubmit: (
     text: string,
@@ -114,6 +117,7 @@ const UserInputImpl = forwardRef<UserInputHandle, UserInputProps>(function UserI
     onPlanChange,
     defaultValue = '',
     draftScopeKey,
+    executionTargetScope,
     onSubmit,
     isSending,
     onStopGeneration,
@@ -125,6 +129,7 @@ const UserInputImpl = forwardRef<UserInputHandle, UserInputProps>(function UserI
   ref
 ) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
+  const { workersEnabled } = useDeploymentShape()
   const { navigateToSettings } = useSettingsNavigation()
   const { userId, onContextAdd, onContextRemove } = useChatSurface()
   // Server HTML cannot see the stored draft; hydration renders without it and the mount restore applies it.
@@ -723,6 +728,13 @@ const UserInputImpl = forwardRef<UserInputHandle, UserInputProps>(function UserI
               <Tooltip.Content side='top'>Skills</Tooltip.Content>
             </Tooltip.Root>
             {toolbarActions}
+            {workersEnabled && workspaceId && executionTargetScope && requestMode === 'agent' && (
+              <ExecutionTargetSelector
+                key={executionTargetScope}
+                workspaceId={workspaceId}
+                scope={executionTargetScope}
+              />
+            )}
             {onPlanChange && (
               <Chip
                 shape='round'

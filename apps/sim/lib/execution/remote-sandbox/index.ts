@@ -41,6 +41,7 @@ import {
   SandboxOutputLimitError,
 } from '@/lib/execution/remote-sandbox/output-limits'
 import {
+  SANDBOX_INPUT_DIR,
   SANDBOX_OUTPUT_DIR_MAX_DEPTH,
   SANDBOX_OUTPUT_DIR_SENTINEL,
 } from '@/lib/execution/remote-sandbox/paths'
@@ -62,6 +63,7 @@ import {
 } from '@/lib/execution/remote-sandbox/session'
 import {
   ensureSessionCli,
+  sessionCliForHandle,
   SessionCliStaleError,
   sessionCliVerification,
   sessionCommandPath,
@@ -284,7 +286,7 @@ async function launchWithVerifiedCli<T>(
 ): Promise<T> {
   const cli = lease.session && sandbox.verifiesCliAtLaunch ? session?.cli : undefined
   if (!session || !cli) return launch(undefined)
-  const verifyCli = sessionCliVerification(cli)
+  const verifyCli = sessionCliVerification(sessionCliForHandle(sandbox, cli))
   try {
     return await launch(verifyCli)
   } catch (error) {
@@ -556,6 +558,53 @@ async function writeSandboxInputs(
   })
 }
 
+/** Bind generated file references only after the native session allocates its private directory. */
+function bindWorkerPaths<T extends SandboxExecutionRequest | SandboxShellExecutionRequest>(
+  req: T,
+  scratch: string
+): T {
+  const inputs = `${scratch}/inputs/${generateShortId(16)}`
+  const marker = req.workerInputDir
+  const sandboxFiles = req.sandboxFiles?.map((file) => {
+    const root = [marker, SANDBOX_INPUT_DIR, '/home/user'].find(
+      (prefix) => prefix && file.path.startsWith(`${prefix}/`)
+    )
+    return root ? { ...file, path: inputs + file.path.slice(root.length) } : file
+  })
+  const privateInputs =
+    marker && sandboxFiles?.length
+      ? req.privateInputs?.map((input) =>
+          typeof input.content === 'string'
+            ? {
+                ...input,
+                content: input.content.replaceAll(marker, () =>
+                  JSON.stringify(inputs).slice(1, -1)
+                ),
+              }
+            : input
+        )
+      : req.privateInputs
+  return {
+    ...req,
+    sandboxFiles,
+    privateInputs,
+    ...('envs' in req && marker && sandboxFiles?.length
+      ? {
+          envs: Object.fromEntries(
+            Object.entries(req.envs).map(([name, value]) => [
+              name,
+              value.replaceAll(marker, () => inputs),
+            ])
+          ),
+        }
+      : {}),
+    outputSandboxDir: req.outputSandboxDir
+      ? `${scratch}/outputs/${generateShortId(16)}`
+      : undefined,
+    workerInputDir: inputs,
+  }
+}
+
 const PRIVATE_INPUT_ENVIRONMENT_VARIABLE_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 interface PrivateInputFiles {
@@ -600,7 +649,7 @@ async function writeSandboxPrivateInputs(
     seenEnvironmentVariables.add(input.environmentVariable)
   }
 
-  const pathPrefix = `/tmp/.sim-private-input-${generateShortId(16)}`
+  const pathPrefix = `${sandbox.workerScratch ?? '/tmp'}/.sim-private-input-${generateShortId(16)}`
   try {
     for (let index = 0; index < inputs.length; index += 1) {
       throwIfAborted(signal)
@@ -1056,6 +1105,7 @@ async function executeInSandboxWithinBudget(
           : (req.session.inputProvenance?.() ?? sandboxSessionInputProvenance())
       )
     await provisionWithinBudget(sandbox, selected, signal)
+    if (sandbox.workerScratch) req = bindWorkerPaths(req, sandbox.workerScratch)
     await writeSandboxInputs(sandbox, req.sandboxFiles, {
       signal,
       persistent: Boolean(lease.session),
@@ -1075,16 +1125,20 @@ async function executeInSandboxWithinBudget(
     const executionEnvironment = {
       ...selected?.envs,
       ...req.session?.envs,
-      ...(req.session?.cli
+      ...(req.session?.cli && !sandbox.workerScratch
         ? { PATH: sessionCommandPath(req.session, selected?.envs?.PATH ?? SANDBOX_SYSTEM_PATH) }
         : {}),
       ...privateInputFiles.environment,
-      ...(req.session && req.outputSandboxDir ? { SIM_OUTPUT_DIR: req.outputSandboxDir } : {}),
+      ...(req.workerInputDir ? { SIM_INPUT_DIR: req.workerInputDir } : {}),
+      ...((req.session || sandbox.workerScratch) && req.outputSandboxDir
+        ? { SIM_OUTPUT_DIR: req.outputSandboxDir }
+        : {}),
     }
     const hasExecutionEnvironment =
       selected?.envs !== undefined ||
       req.session?.envs !== undefined ||
       req.session?.cli !== undefined ||
+      sandbox.workerScratch !== undefined ||
       (req.session !== undefined && req.outputSandboxDir !== undefined) ||
       Object.keys(privateInputFiles.environment).length > 0
 
@@ -1241,7 +1295,7 @@ async function executeShellInSandboxWithinBudget(
   req: SandboxShellExecutionRequest & { signal: AbortSignal },
   phases: SandboxPhaseTimer
 ): Promise<SandboxExecutionResult> {
-  const { code, envs, signal } = req
+  const { code, signal } = req
   const kind = req.sandboxKind ?? 'shell'
   throwIfAborted(signal)
 
@@ -1290,6 +1344,7 @@ async function executeShellInSandboxWithinBudget(
           : (req.session.inputProvenance?.() ?? sandboxSessionInputProvenance())
       )
     await provisionWithinBudget(sandbox, selected, signal)
+    if (sandbox.workerScratch) req = bindWorkerPaths(req, sandbox.workerScratch)
     // Before the inputs: a URL mount fetched as root leaves the shared `/tmp/sim` parent
     // root-owned, and a provider whose file writes run as the sandbox user (Kubernetes) could
     // then no longer create the output directory beside it.
@@ -1313,11 +1368,16 @@ async function executeShellInSandboxWithinBudget(
       const endRun = phases.start('run')
       const commandEnvironment = {
         ...selected?.envs,
-        ...envs,
+        ...req.envs,
         ...req.session?.envs,
-        PATH: sessionCommandPath(req.session, selected?.envs?.PATH ?? SANDBOX_SYSTEM_PATH),
+        ...(!sandbox.workerScratch
+          ? { PATH: sessionCommandPath(req.session, selected?.envs?.PATH ?? SANDBOX_SYSTEM_PATH) }
+          : {}),
         ...privateInputFiles.environment,
-        ...(req.session && req.outputSandboxDir ? { SIM_OUTPUT_DIR: req.outputSandboxDir } : {}),
+        ...(req.workerInputDir ? { SIM_INPUT_DIR: req.workerInputDir } : {}),
+        ...((req.session || sandbox.workerScratch) && req.outputSandboxDir
+          ? { SIM_OUTPUT_DIR: req.outputSandboxDir }
+          : {}),
       }
       result = await launchWithVerifiedCli(
         sandbox,

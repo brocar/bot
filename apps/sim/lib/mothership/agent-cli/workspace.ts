@@ -76,6 +76,7 @@ async function executeBoundAgentCliRequest(
   } satisfies EmbeddedCliIdentity
 
   return executePreparedCliRequest(request, {
+    withWorkbenchTarget: context.withWorkbenchTarget,
     identity,
     sessionKey,
     files,
@@ -86,6 +87,7 @@ async function executeBoundAgentCliRequest(
         invocation.positionals,
         {
           client: createEmbeddedClient(identity),
+          withWorkbenchTarget: context.withWorkbenchTarget,
           workspaceId: context.workspaceId,
           userId: context.userId,
           principal: createCopilotChatPrincipal(

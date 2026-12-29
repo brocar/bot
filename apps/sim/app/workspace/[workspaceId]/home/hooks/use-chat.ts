@@ -31,6 +31,7 @@ import type { MothershipTableViewContext } from '@/lib/api/contracts/mothership-
 import { useSession } from '@/lib/auth/client'
 import { buildResourceAttachments } from '@/lib/browser-agent/attachments'
 import { cancelActiveBrowserTools, initBrowserAgentTransport } from '@/lib/browser-agent/transport'
+import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import { MothershipHandoffStorage } from '@/lib/core/utils/browser-storage'
 import { withinDeadline } from '@/lib/core/utils/deadline'
 import { readSSELines } from '@/lib/core/utils/sse'
@@ -146,6 +147,7 @@ import { snapAllSmoothText } from '@/hooks/use-smooth-text'
 import { useChatPanelStore } from '@/stores/chat-panel/store'
 import { useChatPlanModalStore } from '@/stores/modals/chat-plan/store'
 import { useMothershipEffortStore } from '@/stores/mothership-effort/store'
+import { useMothershipExecutionTargetStore } from '@/stores/mothership-execution-target/store'
 import {
   liveQueueKey,
   liveQueuePosition,
@@ -307,6 +309,8 @@ export interface UseChatReturn {
   /** Why a send, stop, reconnect or later history read failed. */
   error: string | null
   resolvedChatId: string | undefined
+  /** Session-only worker selection scope for the workspace Agent composer. */
+  executionTargetScope: string | undefined
   /** Existing chat id, or the short-lived provisional scope before first send. */
   desktopScopeId: string
   sendMessage: (
@@ -780,6 +784,7 @@ export function useChat(
   const router = useRouter()
   const queryClient = useQueryClient()
   const chatPlanRequired = useChatPlanRequired()
+  const { workersEnabled } = useDeploymentShape()
   const [pendingMessages, setPendingMessages] = useState<ChatMessage[]>([])
   const [completedTurn, setCompletedTurn] = useState<CompletedTurn | null>(null)
   const completedTurnRef = useRef<CompletedTurn | null>(null)
@@ -1070,6 +1075,11 @@ export function useChat(
     if (initialChatId) return
     return () => useMothershipEffortStore.getState().setNewChatEffort(null)
   }, [initialChatId])
+  useEffect(() => {
+    if (!workspaceId || !chatKey.startsWith(PENDING_CHAT_KEY_PREFIX)) return
+    const pendingScope = `${workspaceId}:${chatKey}`
+    return () => useMothershipExecutionTargetStore.getState().clearScope(pendingScope)
+  }, [workspaceId, chatKey])
   const tableViewContextsRef = useRef({
     scopeId: desktopScopeId,
     views: new Map<string, MothershipTableViewContext>(),
@@ -1399,6 +1409,11 @@ export function useChat(
       chatIdRef.current = chatId
       const resolvedDesktopScopeId = desktopChatScopeId(scopeKey, chatId)
       if (wasPending) {
+        if (workspaceId && !workflowIdRef.current) {
+          useMothershipExecutionTargetStore
+            .getState()
+            .migrate(`${workspaceId}:${pendingChatKey}`, `${workspaceId}:${chatId}`)
+        }
         useChatPanelStore.getState().migrate(pendingDesktopScopeId, resolvedDesktopScopeId)
         // Leaving the new chat. An admitted send has already moved the pick onto its chat; any
         // other way out (a Stop before admission, a recovered handoff) must not carry it into
@@ -3746,6 +3761,22 @@ export function useChat(
 
       let requestChatId =
         queuedSendHandoff?.chatId ?? selectedChatIdRef.current ?? chatIdRef.current
+      const workerId =
+        workersEnabled &&
+        workspaceId &&
+        !organizationId &&
+        !workflowIdRef.current &&
+        options.requestMode === 'agent' &&
+        apiPathRef.current === MOTHERSHIP_CHAT_API_PATH
+          ? useMothershipExecutionTargetStore.getState().workerIds[
+              `${workspaceId}:${requestChatId ?? pendingChatKeyRef.current}`
+            ]
+          : undefined
+      const workerDirectory = workerId
+        ? useMothershipExecutionTargetStore.getState().workerDirectories[
+            `${workspaceId}:${requestChatId ?? pendingChatKeyRef.current}`
+          ]
+        : undefined
       // Read before the composer can unmount. Sent only when picked; otherwise the server
       // uses the chat's stored pick or the default.
       const effortStore = useMothershipEffortStore.getState()
@@ -4079,6 +4110,8 @@ export function useChat(
             ...desktopChatCapabilities,
             userTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             ...(effortChoice ? { effort: effortChoice } : {}),
+            ...(workerId ? { workerId } : {}),
+            ...(workerDirectory ? { workerDirectory } : {}),
           }),
           signal: abortController.signal,
         }).catch((error: unknown) => {
@@ -4411,6 +4444,7 @@ export function useChat(
       organizationId,
       scopeKey,
       chatPlanRequired,
+      workersEnabled,
       queryClient,
       upsertChatHistory,
       processSSEStream,
@@ -5633,6 +5667,10 @@ export function useChat(
         ? 'Failed to load chat history. Refresh to try again.'
         : null),
     resolvedChatId,
+    executionTargetScope:
+      workersEnabled && workspaceId && !options?.workflowId && requestModeRef.current === 'agent'
+        ? `${workspaceId}:${chatKey}`
+        : undefined,
     desktopScopeId,
     sendMessage,
     stopGeneration,

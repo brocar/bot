@@ -358,6 +358,40 @@ describe('runCopilotLifecycle', () => {
     }
   )
 
+  it.each(['direct', 'checkpoint', 'recovery'] as const)(
+    'retains a Sim-only worker binding after %s lifecycle setup',
+    async (phase) => {
+      const workerId = '44444444-4444-4444-8444-444444444444'
+      let captured: ExecutionContext | undefined
+      mockRunStreamLoop.mockImplementationOnce(async (_url, request, _state, context) => {
+        expect(String(request.body)).not.toContain(workerId)
+        captured = context
+      })
+      const owner = { userId: 'user-1', workspaceId: 'ws-1', chatId: 'chat-1' }
+      await runCopilotLifecycle(
+        phase === 'checkpoint'
+          ? { streamId: 'stream-1', checkpointId: 'checkpoint-1', results: [] }
+          : { mode: 'agent', message: 'Execute code' },
+        {
+          ...owner,
+          workerRoute: phase === 'checkpoint' ? '/api/tools/resume' : '/api/mothership',
+          ...(phase === 'recovery'
+            ? { recovery: { streamId: 'stream-1', events: [], requestMode: 'agent', workerId } }
+            : {
+                executionContext: {
+                  ...owner,
+                  workflowId: '',
+                  requestMode: 'agent',
+                  copilotToolExecution: true,
+                  workerId,
+                },
+              }),
+        }
+      )
+      expect(captured).toMatchObject({ ...owner, workerId, requestMode: 'agent' })
+    }
+  )
+
   describe.each(['agent', 'plan'] as const)('organization %s secret execution', (mode) => {
     it.each(['fresh', 'resume', 'recovery'] as const)(
       'mounts explicit org secrets through both real code handlers after %s lifecycle setup',

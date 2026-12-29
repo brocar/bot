@@ -122,6 +122,14 @@ export function defineWorkspaceOperation<
     throw new Error(`Operation ${operation.id} declares duplicate principal kinds`)
   }
 
+  if (
+    operation.principalKinds.includes('worker_device') ||
+    operation.principalKinds.includes('worker_enrollment')
+  ) {
+    throw new Error(
+      `Workspace operation ${operation.id} cannot grant device identity human authority`
+    )
+  }
   if (operation.principalKinds.includes('organization_delegated')) {
     throw new Error(`Workspace operation ${operation.id} cannot accept organization delegation`)
   }

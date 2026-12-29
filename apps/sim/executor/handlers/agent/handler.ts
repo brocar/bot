@@ -1,5 +1,6 @@
 import { createLogger } from '@sim/logger'
 import { getErrorMessage, toError } from '@sim/utils/errors'
+import { isValidUuid } from '@sim/utils/id'
 import { isPlainRecord, isRecordLike, omit } from '@sim/utils/object'
 import { truncate } from '@sim/utils/string'
 import { markFailureKind } from '@/lib/core/errors/failure-log'
@@ -3077,6 +3078,28 @@ export class AgentBlockHandler implements BlockHandler {
         ? createAgentMemoryRetrievalTool({ executionContext: ctx, memoryId })
         : undefined
 
+      const workerId = block.config?.params?.workerId
+      const directory = block.config?.params?.workerDirectory
+      if (directory != null && directory !== '' && (!workerId || typeof directory !== 'string')) {
+        throw new Error('A working directory requires a worker and a directory name')
+      }
+      let workerTarget
+      if (workerId != null && workerId !== '') {
+        if (
+          typeof workerId !== 'string' ||
+          !isValidUuid(workerId) ||
+          !ctx.workspaceId ||
+          !ctx.workflowId
+        ) {
+          throw new Error('Worker execution requires a workspace workflow and a valid worker ID')
+        }
+        workerTarget = {
+          workspaceId: ctx.workspaceId,
+          workflowId: ctx.workflowId,
+          workerId,
+          workerDirectory: typeof directory === 'string' && directory ? directory : undefined,
+        }
+      }
       const response = await executeProviderRequest(
         providerId,
         {
@@ -3128,6 +3151,7 @@ export class AgentBlockHandler implements BlockHandler {
         {
           resolvedSecretTraceRegistry: modelRuntimeRegistry,
           executionContext: ctx,
+          ...(workerTarget ? { workerTarget } : {}),
           agentConversation,
           agentMemoryRetrieval,
           agentMemoryContext:

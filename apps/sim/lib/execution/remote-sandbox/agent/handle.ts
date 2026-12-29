@@ -50,6 +50,7 @@ const FILE_READ_HEADERS_TIMEOUT_MS = 30_000
 /** How to reach one sandbox's agent, supplied by the control plane that created the sandbox. */
 export interface AgentSandboxConnection {
   sandboxId: string
+  workerScratch?: string
   /** Agent base URL, such as `http://10.0.3.17:49983`. */
   baseUrl: string
   /** Plaintext bearer token. The agent holds only its digest. */
@@ -95,6 +96,7 @@ function agentFilePath(path: string): string {
 
 class AgentSandboxHandle implements SandboxHandle {
   readonly sandboxId: string
+  readonly workerScratch?: string
   readonly podAddress?: string
   readonly verifiesCliAtLaunch: boolean
   readonly extendLifetime?: (lifetimeMs: number) => Promise<void>
@@ -107,6 +109,7 @@ class AgentSandboxHandle implements SandboxHandle {
 
   constructor(private readonly connection: AgentSandboxConnection) {
     this.sandboxId = connection.sandboxId
+    this.workerScratch = connection.workerScratch
     if (connection.podAddress) this.podAddress = connection.podAddress
     this.client = new SandboxAgentClient(connection.baseUrl, connection.token)
     this.language = connection.language ?? CodeLanguage.Python
@@ -153,14 +156,13 @@ class AgentSandboxHandle implements SandboxHandle {
   }
 
   /**
-   * A one-shot sandbox is deleted after its run, taking the code files with it, so only a session
-   * sandbox (which later runs share) removes them.
+   * Both sessions and native working directories can outlive a call.
    */
   runCode(code: string, options: CodeRunOptions): Promise<SandboxCodeResult> {
     return runCodeAsProcess(
       {
         writeFile: (path, content) => this.writeFile(path, content),
-        ...(this.sessionKey !== undefined
+        ...(this.sessionKey !== undefined || this.workerScratch
           ? { removeFile: (path: string) => this.removeFile(path) }
           : {}),
         run: (command, runOptions) => this.runCommand(command, runOptions),

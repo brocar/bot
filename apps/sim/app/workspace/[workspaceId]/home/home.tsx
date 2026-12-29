@@ -431,6 +431,7 @@ function HomeContent({ chatId, userName, userId }: HomeProps) {
                     }
                     defaultValue={initialPrompt}
                     draftScopeKey={draftScopeKey}
+                    executionTargetScope={chat.executionTargetScope}
                     onSubmit={handleSubmit}
                     isSending={isSending}
                     onStopGeneration={handleStopGeneration}
@@ -476,6 +477,7 @@ function HomeContent({ chatId, userName, userId }: HomeProps) {
             onContextAdd={handleContextAdd}
             onWorkspaceResourceSelect={handleWorkspaceResourceSelect}
             draftScopeKey={draftScopeKey}
+            executionTargetScope={chat.executionTargetScope}
             animateInput={isInputEntering}
             onInputAnimationEnd={isInputEntering ? () => setIsInputEntering(false) : undefined}
             initialScrollBlocked={panel.initialScrollBlocked}

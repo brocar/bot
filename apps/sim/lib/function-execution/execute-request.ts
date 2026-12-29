@@ -139,6 +139,7 @@ import {
 import { deleteFiles } from '@/lib/uploads/core/storage-service'
 import { withCalculatedFormulas } from '@/lib/uploads/documents/xlsx-recalc'
 import { getFileExtension, getMimeTypeFromExtension } from '@/lib/uploads/utils/file'
+import { currentWorkerTarget } from '@/lib/workers/target'
 import { getWorkflowById } from '@/lib/workflows/utils'
 import { rebindWorkspaceFileDelegatedPrincipal } from '@/lib/workspace-files/application/delegated-principal'
 import { fileOperations } from '@/lib/workspace-files/application/operations'
@@ -2434,13 +2435,22 @@ export async function executeFunctionRequest(
 
     const meterRemoteSandboxUsage = Boolean(workflowId && !isCustomTool && !usesMothershipSandbox)
 
+    const workerTarget = currentWorkerTarget()
+    if (workerTarget && (selectedSandboxId || workspaceId !== workerTarget.workspaceId)) {
+      throw new Error('A worker requires its own workspace sandbox, not a saved sandbox')
+    }
     if (selectedSandboxId && !isRemoteSandboxEnabled) {
       return NextResponse.json(
         { success: false, error: 'The Function code sandbox is not configured' },
         { status: 503 }
       )
     }
-    if (usesMothershipSandbox && !selectedSandboxId && !isMothershipSandboxEnabled) {
+    if (
+      !workerTarget &&
+      usesMothershipSandbox &&
+      !selectedSandboxId &&
+      !isMothershipSandboxEnabled
+    ) {
       return NextResponse.json(
         { success: false, error: 'Mothership code sandbox is not configured' },
         { status: 503 }
@@ -2449,11 +2459,11 @@ export async function executeFunctionRequest(
     // A selected Sim sandbox is layered on the Function base, even for a
     // trusted Mothership call. Only an unselected Mothership call uses the
     // separately built Mothership image.
-    const remoteSandboxEnabled = selectedSandboxId
-      ? isRemoteSandboxEnabled
-      : usesMothershipSandbox
+    const remoteSandboxEnabled =
+      Boolean(workerTarget) ||
+      (usesMothershipSandbox && !selectedSandboxId
         ? isMothershipSandboxEnabled
-        : isRemoteSandboxEnabled
+        : isRemoteSandboxEnabled)
     const remainingExecutionMs =
       executionDeadlineAt === undefined ? undefined : Math.max(1, executionDeadlineAt - Date.now())
     const timeout =
@@ -2594,10 +2604,14 @@ export async function executeFunctionRequest(
      * reference — plus every file the code asked for with `<block.file.path>`,
      * which arrives as a marker inside the resolved context variables.
      */
-    const plannedFileMounts = planUserFileMounts([
-      ...((mountedUserFiles ?? []) as UserFile[]),
-      ...collectSandboxFileMountRefs(contextVariables),
-    ])
+    const workerInputDir = workerTarget ? `/__sim_inputs_${generateShortId(24)}` : undefined
+    const plannedFileMounts = planUserFileMounts(
+      [
+        ...((mountedUserFiles ?? []) as UserFile[]),
+        ...collectSandboxFileMountRefs(contextVariables),
+      ],
+      workerInputDir
+    )
     if (plannedFileMounts.length > MAX_BLOCK_MOUNTED_FILES) {
       return functionJsonResponse(
         {
@@ -2682,6 +2696,20 @@ export async function executeFunctionRequest(
     }
 
     let jsImports = ''
+    // Custom tools expose safe parameters both as `params.key` and as bare names on either runtime.
+    const customToolBindings = isCustomTool
+      ? Object.keys(executionParams)
+          .filter((key) => {
+            const safe =
+              key !== 'params' && SAFE_IDENTIFIER.test(key) && !JS_RESERVED_WORDS.has(key)
+            if (!safe)
+              logger.warn('Skipping param key — not a safe JS identifier', { key, requestId })
+            return safe
+          })
+          .map((key) => `const ${key} = params.${key};\n`)
+      : []
+    const prependedLineCount = customToolBindings.length
+    const customToolPrelude = customToolBindings.join('')
     let jsRemainingCode = resolvedCode
     let jsIdentifierNames: ReadonlySet<string> = new Set()
     let hasImports = false
@@ -2721,6 +2749,7 @@ export async function executeFunctionRequest(
      * import" is not a fix a caller should have to discover.
      */
     const useRemoteSandbox =
+      Boolean(workerTarget) ||
       usesMothershipSandbox ||
       (remoteSandboxEnabled &&
         !isCustomTool &&
@@ -2905,6 +2934,7 @@ export async function executeFunctionRequest(
         envs: shellEnvs,
         timeoutMs: timeout,
         sandboxFiles,
+        workerInputDir,
         privateInputs: compilerPrivateInputs,
         outputSandboxPath,
         outputSandboxPaths,
@@ -3016,7 +3046,7 @@ export async function executeFunctionRequest(
         const importSection: string = imports ? `${imports}\n` : ''
         const importLineCount = imports ? imports.split('\n').length : 0
 
-        const codeBody = remainingCode
+        const codeBody = customToolPrelude + remainingCode
         resolvedCode = importSection ? `${imports}\n\n${codeBody}` : codeBody
         const runtime = buildJavaScriptSandboxRuntime(
           resolvedCode,
@@ -3067,6 +3097,7 @@ export async function executeFunctionRequest(
           language: CodeLanguage.JavaScript,
           timeoutMs: timeout,
           sandboxFiles,
+          workerInputDir,
           privateInputs: [...compilerPrivateInputs, runtimePrivateInput],
           runtimeBindings: compilerRuntimeBindings,
           outputSandboxPath,
@@ -3103,7 +3134,7 @@ export async function executeFunctionRequest(
             e2bStdout,
             lang,
             errorDisplayCode,
-            runtime.lineCount + importLineCount
+            runtime.lineCount + importLineCount + prependedLineCount
           )
           return functionJsonResponse(
             {
@@ -3205,6 +3236,7 @@ export async function executeFunctionRequest(
         language: CodeLanguage.Python,
         timeoutMs: timeout,
         sandboxFiles,
+        workerInputDir,
         privateInputs: [...compilerPrivateInputs, runtimePrivateInput],
         outputSandboxPath,
         outputSandboxPaths,
@@ -3317,26 +3349,8 @@ export async function executeFunctionRequest(
 
     const executionMethod = 'isolated-vm'
 
-    const isSafeParamKey = (key: string) =>
-      key !== 'params' && SAFE_IDENTIFIER.test(key) && !JS_RESERVED_WORDS.has(key)
-    const customToolParamKeys = isCustomTool
-      ? Object.keys(executionParams).filter((key) => {
-          const safe = isSafeParamKey(key)
-          if (!safe)
-            logger.warn('Skipping param key — not a safe JS identifier', { key, requestId })
-          return safe
-        })
-      : []
-    userCodeStartLine = customToolParamKeys.length + 3
-
-    let codeToExecute = resolvedCode
-    const prependedLineCount = customToolParamKeys.length
-    if (customToolParamKeys.length > 0) {
-      const paramDestructuring = customToolParamKeys
-        .map((key) => `const ${key} = params.${key};`)
-        .join('\n')
-      codeToExecute = `${paramDestructuring}\n${resolvedCode}`
-    }
+    userCodeStartLine = prependedLineCount + 3
+    const codeToExecute = customToolPrelude + resolvedCode
 
     const isolatedResult = await executeInIsolatedVM(
       {

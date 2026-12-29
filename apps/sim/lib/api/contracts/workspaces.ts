@@ -304,6 +304,7 @@ export const deploymentShapeSchema = z.object({
    * `remoteCodeEnabled` means the selected provider runs Function code (Python, Shell,
    * JavaScript with imports), independent of the custom-Sandbox entitlement.
    */
+  workersEnabled: z.boolean().optional(),
   e2bEnabled: z.boolean().optional(),
   remoteCodeEnabled: z.boolean().optional(),
   slackExtendedScopes: z.boolean().optional(),

@@ -3625,6 +3625,114 @@ export const workspace = pgTable(
   })
 )
 
+/** A workspace-owned device identity, never a user's authority to invoke tools. */
+export const worker = pgTable(
+  'worker',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    platform: text('platform').$type<'linux' | 'win32'>().notNull(),
+    /** Lowercase SHA-256 of a high-entropy device bearer; never store the bearer itself. */
+    credentialHash: text('credential_hash').notNull(),
+    credentialExpiresAt: timestamp('credential_expires_at', { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    capabilities: jsonb('capabilities').$type<'sandbox'[]>().notNull().default([]),
+    directories: jsonb('directories').$type<string[]>().notNull().default([]),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    idWorkspaceUnique: unique('worker_id_workspace_unique').on(table.id, table.workspaceId),
+    credentialHashUnique: uniqueIndex('worker_credential_hash_unique').on(table.credentialHash),
+    workspaceCreatedIdIdx: index('worker_workspace_created_id_idx').on(
+      table.workspaceId,
+      table.createdAt,
+      table.id
+    ),
+    credentialHashCheck: check(
+      'worker_credential_hash_check',
+      sql`${table.credentialHash} ~ '^[0-9a-f]{64}$'`
+    ),
+    credentialLifetimeCheck: check(
+      'worker_credential_lifetime_check',
+      sql`${table.credentialExpiresAt} > ${table.createdAt}`
+    ),
+    revokedAtCheck: check(
+      'worker_revoked_at_check',
+      sql`${table.revokedAt} IS NULL OR ${table.revokedAt} >= ${table.createdAt}`
+    ),
+    platformCheck: check('worker_platform_check', sql`${table.platform} IN ('linux', 'win32')`),
+    capabilitiesCheck: check(
+      'worker_capabilities_check',
+      sql`${table.capabilities} IN ('[]'::jsonb, '["sandbox"]'::jsonb)`
+    ),
+    nameCheck: check(
+      'worker_name_check',
+      sql`char_length(btrim(${table.name})) >= 1 AND char_length(${table.name}) <= 128`
+    ),
+  })
+)
+
+/** One enrollment bearer, retained after consumption so device deletion cannot make it reusable. */
+export const workerEnrollment = pgTable(
+  'worker_enrollment',
+  {
+    id: uuid('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** Attribution only; deleting the issuer must not erase a consumed enrollment. */
+    issuedBy: text('issued_by').references(() => user.id, { onDelete: 'set null' }),
+    /** Lowercase SHA-256 of a high-entropy enrollment bearer, in a separate credential domain. */
+    codeHash: text('code_hash').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    redeemedWorkerId: uuid('redeemed_worker_id'),
+  },
+  (table) => ({
+    codeHashUnique: uniqueIndex('worker_enrollment_code_hash_unique').on(table.codeHash),
+    redeemedWorkerUnique: uniqueIndex('worker_enrollment_redeemed_worker_unique').on(
+      table.redeemedWorkerId
+    ),
+    workspaceCreatedIdIdx: index('worker_enrollment_workspace_created_id_idx').on(
+      table.workspaceId,
+      table.createdAt,
+      table.id
+    ),
+    issuedByIdx: index('worker_enrollment_issued_by_idx').on(table.issuedBy),
+    /** NO ACTION keeps the consumption tombstone; revoke devices instead of deleting them. */
+    redeemedWorkerWorkspaceFk: foreignKey({
+      name: 'worker_enrollment_redeemed_worker_workspace_fk',
+      columns: [table.redeemedWorkerId, table.workspaceId],
+      foreignColumns: [worker.id, worker.workspaceId],
+    }),
+    codeHashCheck: check(
+      'worker_enrollment_code_hash_check',
+      sql`${table.codeHash} ~ '^[0-9a-f]{64}$'`
+    ),
+    lifetimeCheck: check(
+      'worker_enrollment_lifetime_check',
+      sql`${table.expiresAt} > ${table.createdAt}`
+    ),
+    revokedAtCheck: check(
+      'worker_enrollment_revoked_at_check',
+      sql`${table.revokedAt} IS NULL OR ${table.revokedAt} >= ${table.createdAt}`
+    ),
+    consumptionCheck: check(
+      'worker_enrollment_consumption_check',
+      sql`(${table.consumedAt} IS NULL AND ${table.redeemedWorkerId} IS NULL) OR
+        (${table.consumedAt} IS NOT NULL AND ${table.redeemedWorkerId} IS NOT NULL
+          AND ${table.consumedAt} >= ${table.createdAt} AND ${table.consumedAt} < ${table.expiresAt}
+          AND (${table.revokedAt} IS NULL OR ${table.consumedAt} < ${table.revokedAt}))`
+    ),
+  })
+)
+
 /** Stable owner of environments and project-wide resources, independent of fork lineage. */
 export const project = pgTable(
   'project',

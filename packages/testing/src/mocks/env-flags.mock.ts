@@ -20,6 +20,7 @@ interface EnvFlagsMockState {
   isTest: boolean
   isHosted: boolean
   isChatEnabled: boolean
+  isWorkersEnabled: boolean
   isStatusNoticePreviewEnabled: boolean
   isCopilotToolPermissionsEnabled: boolean
   isMothershipPlanEnabled: boolean
@@ -75,6 +76,7 @@ const defaultEnvFlagsState: EnvFlagsMockState = {
   isTest: true,
   isHosted: false,
   isChatEnabled: true,
+  isWorkersEnabled: false,
   isStatusNoticePreviewEnabled: false,
   isCopilotToolPermissionsEnabled: false,
   isMothershipPlanEnabled: false,

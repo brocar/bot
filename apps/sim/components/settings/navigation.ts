@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Credit,
   Database,
+  DesktopTower,
   Download,
   Globe,
   GridOffset,
@@ -76,6 +77,7 @@ export type WorkspaceSettingsSection =
   | 'secrets'
   | 'byok'
   | 'sandboxes'
+  | 'workers'
   | 'custom-tools'
   | 'mcp'
   | 'workflow-mcp-servers'
@@ -125,6 +127,7 @@ export type UnifiedSettingsSection =
   | 'workflow-mcp-servers'
   | 'inbox'
   | 'sandboxes'
+  | 'workers'
   | 'admin'
   | 'security'
   | 'data-retention'
@@ -161,6 +164,7 @@ export interface UnifiedSettingsNavigationItem {
   requiresSelfHosted?: boolean
   /** See {@link SelfHostedOverride}; resolved against the deployment shape at filter time. */
   selfHostedOverride?: SelfHostedOverride
+  requiresWorkers?: boolean
   requiresSuperUser?: boolean
   requiresAdminRole?: boolean
   requiresDesktopSurface?: DesktopSettingsSurface
@@ -643,6 +647,20 @@ const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionRegistryEntry[] = [
     },
     planes: {
       workspace: { id: 'sandboxes', group: 'workspace', order: 3 },
+    },
+  },
+  {
+    label: 'Workers',
+    icon: DesktopTower,
+    unified: {
+      id: 'workers',
+      description: 'Enroll machines and manage their workspace access.',
+      group: 'workspace',
+      order: 9,
+      requiresWorkers: true,
+    },
+    planes: {
+      workspace: { id: 'workers', group: 'workspace', order: 4 },
     },
   },
   {
@@ -1253,6 +1271,7 @@ function isWorkspaceSectionOfferedByDeployment(
 ): boolean {
   const unified = WORKSPACE_UNIFIED_PROJECTIONS[section]
   if (!unified) return true
+  if (unified.requiresWorkers && !deployment.workersEnabled) return false
   if (unified.requiresSelfHosted && deployment.hosted) return false
   if (unified.requiresHosted && !deployment.hosted) {
     return isSelfHostedOverrideEnabled(unified.selfHostedOverride, deployment)
@@ -1271,6 +1290,7 @@ const WORKSPACE_MUTATION_PERMISSION: Record<WorkspaceSettingsSection, Permission
   secrets: 'write',
   byok: 'admin',
   sandboxes: 'admin',
+  workers: 'admin',
   'custom-tools': 'write',
   mcp: 'write',
   'workflow-mcp-servers': 'admin',

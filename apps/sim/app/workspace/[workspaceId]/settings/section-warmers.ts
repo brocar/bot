@@ -56,6 +56,7 @@ export const SECTION_MODULES = {
   desktop: () => import('@/app/workspace/[workspaceId]/settings/components/desktop/desktop'),
   browser: () => import('@/app/workspace/[workspaceId]/settings/components/browser/browser'),
   terminal: () => import('@/app/workspace/[workspaceId]/settings/components/terminal/terminal'),
+  workers: () => import('@/app/workspace/[workspaceId]/settings/components/workers/workers'),
 } satisfies Record<Exclude<SettingsSection, 'general'>, () => Promise<unknown>>
 
 /** Each section's first-content queries. */

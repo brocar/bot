@@ -4,6 +4,7 @@ import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { functionExecutionDelegationPolicy } from '@/lib/function-execution/application/authorization'
 import { functionExecutionOperations } from '@/lib/function-execution/application/operations'
+import { currentWorkerTarget } from '@/lib/workers/target'
 import { resolveActiveWorkspaceApplicationContext } from '@/lib/workspaces/application/context'
 import type { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
 import type { CodeNetwork } from '@/tools/side-effects'
@@ -54,6 +55,22 @@ export const executeFunction = defineAuthorizedWorkspaceUseCase({
       workspaceBillingOwnerUserId: context.billedAccountUserId,
     })
     const subject = resolvePrincipalSubject(principal)
+    const target = currentWorkerTarget()
+    if (target) {
+      const matchesCaller =
+        'workflowId' in target
+          ? principal.kind === 'delegated' &&
+            principal.serviceId === 'executor' &&
+            principal.delegationContext?.workflowId === target.workflowId &&
+            parsedBody.data.workflowId === target.workflowId
+          : subject?.kind === 'sim_user' && target.userId === subject.userId
+      if (target.workspaceId !== context.workspaceId || !matchesCaller) {
+        throw new OrchestrationError(
+          'forbidden',
+          'Worker target does not match the execution scope'
+        )
+      }
+    }
     return executeFunctionRequest(
       {
         headers: input.headers,

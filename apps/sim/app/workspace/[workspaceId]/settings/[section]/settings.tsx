@@ -41,6 +41,7 @@ const CustomBlocks = dynamic(() => SECTION_MODULES['custom-blocks']().then((m) =
 const Desktop = dynamic(() => SECTION_MODULES.desktop().then((m) => m.Desktop))
 const Browser = dynamic(() => SECTION_MODULES.browser().then((m) => m.Browser))
 const Terminal = dynamic(() => SECTION_MODULES.terminal().then((m) => m.Terminal))
+const Workers = dynamic(() => SECTION_MODULES.workers().then((m) => m.Workers))
 
 interface SettingsPageProps {
   section: SettingsSection
@@ -59,13 +60,14 @@ export function SettingsPage(props: SettingsPageProps) {
 function SettingsPageContent({ section }: SettingsPageProps) {
   const { data: session, isPending: sessionLoading } = useSession()
   const hostContext = useWorkspaceHostContext()
-  const { billingEnabled } = useDeploymentShape()
+  const { billingEnabled, workersEnabled } = useDeploymentShape()
 
   const isAdminRole = session?.user?.role === 'admin'
   const normalizedSection: SettingsSection =
     (section as string) === 'subscription' ? 'billing' : section
   const effectiveSection =
-    !billingEnabled && normalizedSection === 'billing'
+    (!billingEnabled && normalizedSection === 'billing') ||
+    (!workersEnabled && normalizedSection === 'workers')
       ? 'general'
       : normalizedSection === 'admin' && !sessionLoading && !isAdminRole
         ? 'general'
@@ -119,6 +121,8 @@ function SettingsSectionBody({
       return <Browser />
     case 'terminal':
       return <Terminal />
+    case 'workers':
+      return <Workers key={workspaceId} />
     case 'secrets':
       return <Secrets />
     case 'requests':

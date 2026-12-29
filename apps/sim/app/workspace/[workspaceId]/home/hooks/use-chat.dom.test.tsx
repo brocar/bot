@@ -111,6 +111,7 @@ import { type MothershipChatHistory, mothershipChatKeys } from '@/hooks/queries/
 import { handleMothershipChatStatusEvent } from '@/hooks/use-mothership-chat-events'
 import { useExecutionStore } from '@/stores/execution/store'
 import { useMothershipEffortStore } from '@/stores/mothership-effort/store'
+import { useMothershipExecutionTargetStore } from '@/stores/mothership-execution-target/store'
 import { useMothershipQueueStore } from '@/stores/mothership-queue/store'
 
 /** Captured before any test fakes timers, so the act budget below runs in real time. */
@@ -161,7 +162,14 @@ interface NetworkState {
    * - `deduped` — the 409 the server returns for an already-claimed send
    */
   postBehavior: 'hang' | 'accept' | 'deduped' | 'tool' | 'task'
-  postBodies: Array<{ message: string; userMessageId?: string; chatId?: string; effort?: string }>
+  postBodies: Array<{
+    message: string
+    userMessageId?: string
+    chatId?: string
+    effort?: string
+    workerId?: string
+    workerDirectory?: string
+  }>
   pendingAdmissions: Map<string, () => void>
   abortSettlements: boolean[]
   abortBodies: MothershipChatAbortBody[]
@@ -636,6 +644,7 @@ describe('useChat remount send recovery', () => {
     mockRequestJson.mockResolvedValue({ chats: [] })
     useMothershipQueueStore.setState({ queues: {}, editing: {}, cleared: {} })
     useExecutionStore.setState({ workflowExecutions: new Map() })
+    useMothershipExecutionTargetStore.getState().reset()
     window.sessionStorage.clear()
     window.localStorage.clear()
   })
@@ -647,6 +656,102 @@ describe('useChat remount send recovery', () => {
     queryClient?.clear()
     resetDeploymentShape()
   })
+
+  it('keeps the selected worker and directory on the admitted chat without carrying them to the next new chat', async () => {
+    seedDeploymentShape({ ...resolveDeploymentShape(), workersEnabled: true })
+    const post = holdFirstSend()
+    const first = renderUseChat()
+    const pendingScope = first.getResult().executionTargetScope
+    if (!pendingScope) throw new Error('Workspace Agent target scope is missing')
+    useMothershipExecutionTargetStore.getState().setWorkerId(pendingScope, 'worker-selected')
+    useMothershipExecutionTargetStore.getState().setWorkerDirectory(pendingScope, 'project')
+
+    await act(async () => {
+      void first.getResult().sendMessage('Use my selected worker')
+    })
+    await act(async () => {
+      post.resolve(
+        new Response(null, {
+          headers: { 'x-mothership-chat-id': DEDUPED_CHAT_ID },
+        })
+      )
+    })
+    expect(state.postBodies[0].workerId).toBe('worker-selected')
+    expect(state.postBodies[0].workerDirectory).toBe('project')
+    const admittedScope = first.getResult().executionTargetScope
+    expect(admittedScope).toBe(`ws-1:${DEDUPED_CHAT_ID}`)
+    expect(useMothershipExecutionTargetStore.getState().workerIds[admittedScope ?? '']).toBe(
+      'worker-selected'
+    )
+    expect(useMothershipExecutionTargetStore.getState().workerIds[pendingScope]).toBeUndefined()
+    expect(
+      useMothershipExecutionTargetStore.getState().workerDirectories[admittedScope ?? '']
+    ).toBe('project')
+    expect(
+      useMothershipExecutionTargetStore.getState().workerDirectories[pendingScope]
+    ).toBeUndefined()
+    first.unmount()
+
+    vi.stubGlobal('fetch', fetchStub)
+    state.postBehavior = 'accept'
+    const second = renderUseChat()
+    await act(() => second.getResult().sendMessage('Use the default target'))
+    expect(state.postBodies[1]).not.toHaveProperty('workerId')
+    expect(state.postBodies[1]).not.toHaveProperty('workerDirectory')
+  })
+
+  it.each(['worker-next', null])(
+    'does not send the previous worker directory after changing the target to %s',
+    async (nextWorkerId) => {
+      seedDeploymentShape({ ...resolveDeploymentShape(), workersEnabled: true })
+      state.postBehavior = 'accept'
+      const surface = renderUseChat()
+      const scope = surface.getResult().executionTargetScope
+      if (!scope) throw new Error('Workspace Agent target scope is missing')
+      useMothershipExecutionTargetStore.getState().setWorkerId(scope, 'worker-original')
+      useMothershipExecutionTargetStore.getState().setWorkerDirectory(scope, 'original')
+      useMothershipExecutionTargetStore.getState().setWorkerId(scope, nextWorkerId)
+      await act(() => surface.getResult().sendMessage('Use the changed target'))
+      expect(state.postBodies[0].workerId).toBe(nextWorkerId ?? undefined)
+      expect(state.postBodies[0]).not.toHaveProperty('workerDirectory')
+    }
+  )
+
+  it('drops an unsent worker selection when leaving a provisional chat', () => {
+    seedDeploymentShape({ ...resolveDeploymentShape(), workersEnabled: true })
+    const first = renderUseChat()
+    const pendingScope = first.getResult().executionTargetScope
+    if (!pendingScope) throw new Error('Workspace Agent target scope is missing')
+    useMothershipExecutionTargetStore.getState().setWorkerId(pendingScope, 'worker-unsent')
+    useMothershipExecutionTargetStore.getState().setWorkerDirectory(pendingScope, 'unsent')
+    first.unmount()
+    expect(useMothershipExecutionTargetStore.getState().workerIds[pendingScope]).toBeUndefined()
+    expect(
+      useMothershipExecutionTargetStore.getState().workerDirectories[pendingScope]
+    ).toBeUndefined()
+    const second = renderUseChat()
+    expect(second.getResult().executionTargetScope).not.toBe(pendingScope)
+  })
+
+  it.each(['assistant', 'plan'] as const)(
+    'does not forward a retained Agent worker selection to %s turns',
+    async (mode) => {
+      seedDeploymentShape({ ...resolveDeploymentShape(), workersEnabled: true })
+      state.postBehavior = 'accept'
+      const surface = renderUseChat()
+      const scope = surface.getResult().executionTargetScope
+      if (!scope) throw new Error('Workspace Agent target scope is missing')
+      useMothershipExecutionTargetStore.getState().setWorkerId(scope, 'worker-agent-only')
+      useMothershipExecutionTargetStore.getState().setWorkerDirectory(scope, 'agent-only')
+      await act(() =>
+        surface.getResult().sendMessage('A different mode', undefined, undefined, {
+          requestMode: mode,
+        })
+      )
+      expect(state.postBodies[0]).not.toHaveProperty('workerId')
+      expect(state.postBodies[0]).not.toHaveProperty('workerDirectory')
+    }
+  )
 
   it.each([false, true])(
     'keeps Search citations in the answer without replacing user panels (existing search: %s)',

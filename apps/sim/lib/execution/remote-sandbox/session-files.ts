@@ -19,6 +19,7 @@ import {
 import { withSandboxSessionLock } from '@/lib/execution/remote-sandbox/session-lock'
 import type { SandboxHandle } from '@/lib/execution/remote-sandbox/types'
 import { MAX_WORKSPACE_FILE_SIZE } from '@/lib/uploads/shared/types'
+import { currentWorkerTarget } from '@/lib/workers/target'
 
 const logger = createLogger('SessionSandboxFiles')
 
@@ -40,6 +41,7 @@ const FILE_TRANSFER_TIMEOUT_MS = 10 * 60_000
 
 export function resolveSessionPath(path: string): string {
   if (!path || path.includes('\0')) throw new Error('A nonempty sandbox path is required')
+  if (currentWorkerTarget()) return posix.normalize(path)
   return posix.resolve(SESSION_SANDBOX_HOME, path)
 }
 

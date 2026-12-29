@@ -145,6 +145,9 @@ function resolveServerSwitch(serverValue: unknown, projectedKey: string): boolea
  */
 export const isBillingEnabled = resolveServerSwitch(env.BILLING_ENABLED, 'billingEnabled')
 
+/** Fixed deployment opt-in for worker routes and settings; off unless explicitly enabled. */
+export const isWorkersEnabled = resolveServerSwitch(env.WORKERS_ENABLED, 'workersEnabled')
+
 /**
  * Is email verification enabled
  */

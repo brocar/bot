@@ -250,6 +250,9 @@ function requireSessionScope(value: string | null, label = 'scope'): string {
 
 async function principalUserId(principal: Principal, workspaceId?: string): Promise<string> {
   switch (principal.kind) {
+    case 'worker_device':
+    case 'worker_enrollment':
+      throw new UploadSessionError('forbidden', 'Worker credentials cannot create uploads')
     case 'resource_delegated':
       throw new UploadSessionError(
         'forbidden',

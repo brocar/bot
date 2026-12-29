@@ -136,6 +136,7 @@ interface MothershipChatProps {
   onNavigateToChat?: (chatId: string) => void
   onWorkspaceResourceSelect?: (resource: WorkspaceResourceRef) => void
   draftScopeKey?: string
+  executionTargetScope?: string
   /** Keeps the live composer mounted when a pending conversation receives its durable ID. */
   composerKey?: string
   fileDropTarget?: RefObject<HTMLElement | null>
@@ -491,6 +492,7 @@ export function MothershipChat({
   onNavigateToChat,
   onWorkspaceResourceSelect,
   draftScopeKey,
+  executionTargetScope,
   composerKey,
   fileDropTarget,
   layout = 'mothership-view',
@@ -1232,6 +1234,7 @@ export function MothershipChat({
                   onSendQueuedHead={handleSendQueuedHead}
                   onEditQueuedTail={handleEditQueuedTail}
                   draftScopeKey={draftScopeKey}
+                  executionTargetScope={executionTargetScope}
                   getMessages={getHistoryMessages}
                 />
               ))}

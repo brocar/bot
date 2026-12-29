@@ -314,6 +314,8 @@ async function executeCopilotRun(params: {
   describeRefusal?: (error: RunFromBlockValidationError) => string
 }): Promise<ExecutionResult> {
   if (
+    params.principal.kind === 'worker_device' ||
+    params.principal.kind === 'worker_enrollment' ||
     params.principal.kind === 'admin' ||
     params.principal.kind === 'resource_delegated' ||
     params.principal.kind === 'organization_delegated' ||

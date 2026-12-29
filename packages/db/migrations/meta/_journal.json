@@ -3809,6 +3809,27 @@
       "when": 1798010017617,
       "tag": "0544_oauth_rotation_cap",
       "breakpoints": true
+    },
+    {
+      "idx": 545,
+      "version": "7",
+      "when": 1798381630486,
+      "tag": "0545_worker_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 546,
+      "version": "7",
+      "when": 1798389776372,
+      "tag": "0546_worker_heartbeat",
+      "breakpoints": true
+    },
+    {
+      "idx": 547,
+      "version": "7",
+      "when": 1798558381768,
+      "tag": "0547_worker_directories",
+      "breakpoints": true
     }
   ]
 }

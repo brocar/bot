@@ -16,6 +16,8 @@ export type Principal =
   | OrganizationApiKeyPrincipal
   | SlackInstallationPrincipal
   | SlackAppPrincipal
+  | WorkerEnrollmentPrincipal
+  | WorkerDevicePrincipal
 
 /** Platform administration access, separate from workspace ownership. */
 type AdminCredentialAccess = 'read' | 'write'
@@ -45,6 +47,22 @@ export interface SlackInstallationPrincipal {
   teamId: string
   eventId: string
   receivedAt: Date
+}
+
+/** Authority from a worker join code, without human or workflow execution authority. */
+export interface WorkerEnrollmentPrincipal {
+  kind: 'worker_enrollment'
+  enrollmentId: string
+  workspaceId: string
+  codeHash: string
+}
+
+/** A workspace's enrolled device, without human or workflow execution authority. */
+export interface WorkerDevicePrincipal {
+  kind: 'worker_device'
+  workerId: string
+  workspaceId: string
+  credentialHash: string
 }
 
 export interface SessionPrincipal {
@@ -826,6 +844,8 @@ export function parsePrincipalFields(fields: {
 export type PrincipalActor =
   | Pick<AdminPrincipal, 'kind' | 'credential'>
   | Omit<SlackAppPrincipal, 'receivedAt'>
+  | Pick<WorkerEnrollmentPrincipal, 'kind' | 'enrollmentId' | 'workspaceId'>
+  | Pick<WorkerDevicePrincipal, 'kind' | 'workerId' | 'workspaceId'>
   | {
       kind: 'resource_delegated'
       serviceId: ResourceDelegatedPrincipal['serviceId']
@@ -944,6 +964,8 @@ export function resolvePrincipalSubject(principal: Principal): PrincipalSubject 
     case 'organization_api_key':
     case 'slack_installation':
     case 'slack_app':
+    case 'worker_enrollment':
+    case 'worker_device':
     case 'admin':
       return null
   }
@@ -962,6 +984,18 @@ export function toPrincipalActor(principal: Principal): PrincipalActor {
         appId: principal.appId,
         teamId: principal.teamId,
         eventId: principal.eventId,
+      }
+    case 'worker_enrollment':
+      return {
+        kind: principal.kind,
+        enrollmentId: principal.enrollmentId,
+        workspaceId: principal.workspaceId,
+      }
+    case 'worker_device':
+      return {
+        kind: principal.kind,
+        workerId: principal.workerId,
+        workspaceId: principal.workspaceId,
       }
     case 'session':
       return { kind: principal.kind, userId: principal.userId }
@@ -1136,6 +1170,10 @@ export function resolvePrincipalAuditAttribution(principal: Principal): Principa
       return { actor, actorId: null, actorName: 'Slack Search' }
     case 'slack_app':
       return { actor, actorId: null, actorName: 'Slack app' }
+    case 'worker_enrollment':
+      return { actor, actorId: null, actorName: 'Worker enrollment' }
+    case 'worker_device':
+      return { actor, actorId: null, actorName: 'Worker device' }
     case 'admin':
       return {
         actor,
@@ -1188,6 +1226,8 @@ export function resolvePrincipalAttribution(
     case 'organization_api_key':
     case 'slack_installation':
     case 'slack_app':
+    case 'worker_enrollment':
+    case 'worker_device':
     case 'admin':
       throw new PrincipalSubjectUserRequiredError(actor.kind)
   }

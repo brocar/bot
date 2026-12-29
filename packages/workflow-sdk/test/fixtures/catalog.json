@@ -6843,6 +6843,25 @@
           "valueShape": "boolean"
         },
         {
+          "id": "workerId",
+          "type": "dropdown",
+          "valueKind": "string",
+          "storage": "native",
+          "title": "Code execution target",
+          "hideFromCopilot": true,
+          "paramVisibility": "user-only"
+        },
+        {
+          "id": "workerDirectory",
+          "type": "dropdown",
+          "valueKind": "string",
+          "storage": "native",
+          "title": "Working directory",
+          "hidden": true,
+          "hideFromCopilot": true,
+          "paramVisibility": "user-only"
+        },
+        {
           "id": "tools",
           "type": "tool-input",
           "valueKind": "tools",

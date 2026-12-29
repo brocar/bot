@@ -152,10 +152,12 @@ export const internalRateLimits = {
     bucketName,
     subject,
     config,
+    failClosed,
   }: {
     bucketName: string
     subject(principal: Principal): string
     config: TokenBucketConfig
+    failClosed?: boolean
   }): InternalPrincipalRateLimitPolicy {
     if (!bucketName.trim()) throw new Error('A principal rate-limit bucket name is required')
     return {
@@ -164,7 +166,12 @@ export const internalRateLimits = {
       async enforce(_request, principal) {
         const subjectId = subject(principal)
         if (!subjectId.trim()) throw new Error('Principal rate-limit subject is required')
-        return enforceResourceRateLimit(bucketName, subjectId, config)
+        return enforceResourceRateLimit(
+          bucketName,
+          subjectId,
+          config,
+          failClosed === undefined ? undefined : { failClosed }
+        )
       },
     }
   },

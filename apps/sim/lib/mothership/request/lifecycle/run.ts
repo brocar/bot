@@ -310,6 +310,8 @@ export interface CopilotLifecycleOptions extends OrchestratorOptions {
     billingAdmission?: { billingRequestId: string; serializedAttribution: string }
     streamId: string
     events: readonly StreamEvent[]
+    workerId?: string
+    workerDirectory?: string
     userTimezone?: string
     requestMode?: string
   }
@@ -514,6 +516,10 @@ export async function runCopilotLifecycle(
     execContext.chatPolicy = chatPolicy
     if (lifecycleOptions.copilotResourceAdmission)
       execContext.copilotResourceAdmission = lifecycleOptions.copilotResourceAdmission
+    if (options.recovery?.workerId) {
+      execContext.workerId = options.recovery.workerId
+      execContext.workerDirectory = options.recovery.workerDirectory
+    }
     if (options.recovery?.userTimezone) execContext.userTimezone = options.recovery.userTimezone
     execContext.requestMode = requestMode
     execContext.searchSurface = lifecycleOptions.searchSurface ?? 'copilot'

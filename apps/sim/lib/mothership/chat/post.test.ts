@@ -45,6 +45,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
 
+const { requireWorkerTarget } = vi.hoisted(() => ({ requireWorkerTarget: vi.fn() }))
+vi.mock('@/lib/workers/application/target', () => ({ requireWorkerTarget }))
+
 const flags = vi.hoisted(() => ({ plan: vi.fn() }))
 vi.mock('@/lib/mothership/feature-flags', () => ({
   isPlanModeEnabled: flags.plan,
@@ -259,6 +262,7 @@ describe('handleUnifiedChatPost', () => {
   })
 
   beforeEach(() => {
+    requireWorkerTarget.mockReset()
     flags.plan.mockResolvedValue(false)
     resetDbChainMock()
     loadChatPolicy.mockResolvedValue(null)
@@ -325,6 +329,71 @@ describe('handleUnifiedChatPost', () => {
       workspaceId: 'ws-1',
       outcome: 'appended_assistant',
     })
+  })
+
+  it.each([
+    { workspaceId: 'ws-1', mode: 'assistant' },
+    { workspaceId: 'ws-1', mode: 'plan' },
+    { workspaceId: 'ws-1', mode: 'build' },
+    { workspaceId: 'ws-1', workflowId: 'wf-1' },
+    { workspaceId: 'ws-1', workflowName: 'Workflow One' },
+    { organizationId: 'org-1' },
+    {},
+    { workspaceId: 'ws-1', workerId: 'not-a-uuid' },
+  ])('refuses worker selection outside a workspace agent turn: %j', async (scope) => {
+    const response = await handleUnifiedChatPost(
+      createMockRequest('POST', {
+        message: 'Execute code',
+        workerId: '44444444-4444-4444-8444-444444444444',
+        ...scope,
+      })
+    )
+    expect(response.status).toBe(400)
+    expect(admitTurn).not.toHaveBeenCalled()
+    expect(createSSEStream).not.toHaveBeenCalled()
+  })
+
+  it('refuses an unauthorized worker without admitting or exposing its details', async () => {
+    requireWorkerTarget.mockRejectedValueOnce(
+      new OrchestrationError('not_found', 'Private worker details')
+    )
+    const response = await handleUnifiedChatPost(
+      createMockRequest('POST', {
+        message: 'Execute code',
+        workspaceId: 'ws-1',
+        workerId: '44444444-4444-4444-8444-444444444444',
+      })
+    )
+    expect(response.status).toBe(404)
+    expect(await response.json()).toEqual({ error: 'Worker target is unavailable' })
+    expect(admitTurn).not.toHaveBeenCalled()
+    expect(createSSEStream).not.toHaveBeenCalled()
+    expect(atomicallyClaimChatSend).not.toHaveBeenCalled()
+  })
+
+  it('keeps the validated worker binding in Sim recovery and execution, never the model payload', async () => {
+    const workerId = '44444444-4444-4444-8444-444444444444'
+    const response = await handleUnifiedChatPost(
+      createMockRequest('POST', {
+        message: 'Execute code',
+        workspaceId: 'ws-1',
+        workerId,
+        createNewChat: true,
+      })
+    )
+    expect(response.status).toBe(200)
+    expect(requireWorkerTarget).toHaveBeenCalledExactlyOnceWith({
+      workspaceId: 'ws-1',
+      userId: 'user-1',
+      workerId,
+      sessionId: 'session-1',
+    })
+    const recovery = admitTurn.mock.calls[0][0].input.recovery
+    expect(recovery.workerId).toBe(workerId)
+    expect(JSON.stringify(recovery.request)).not.toContain(workerId)
+    const start = createSSEStream.mock.calls[0][0]
+    expect(start.orchestrateOptions.executionContext.workerId).toBe(workerId)
+    expect(JSON.stringify(start.requestPayload)).not.toContain(workerId)
   })
 
   it('denies removed organization membership before persisting a turn', async () => {

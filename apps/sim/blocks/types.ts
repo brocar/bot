@@ -305,6 +305,8 @@ export interface SubBlockConfig {
    * silently writes and persists a value the user never picked.
    */
   emptyIsValid?: boolean
+  /** Renders a dropdown from the workspace worker inventory, preserving static offline targets. */
+  workerSelector?: boolean
   /**
    * The `model` options are image or video generation models, not LLMs, so a combobox does not
    * run them through the permission group's LLM model filter (a dropdown never did).

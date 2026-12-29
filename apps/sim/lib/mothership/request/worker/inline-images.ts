@@ -8,6 +8,7 @@ import type {
   StreamEvent,
   StreamingContext,
 } from '@/lib/mothership/request/types'
+import { createWorkbenchTarget } from '@/lib/mothership/tools/worker-target'
 
 const logger = createLogger('ChatInlineImages')
 const MAX_INLINE_IMAGES_PER_TURN = 20
@@ -41,9 +42,11 @@ export async function prepareStreamImages(
     attempted.add(reference)
     signal?.throwIfAborted()
     try {
-      await materializeStreamImage(
-        { userId: execution.userId, userIsActing: runHoldsGrants(execution), ...owner, chatId },
-        { requestId, reference, signal }
+      await createWorkbenchTarget(execution)(() =>
+        materializeStreamImage(
+          { userId: execution.userId, userIsActing: runHoldsGrants(execution), ...owner, chatId },
+          { requestId, reference, signal }
+        )
       )
     } catch (error) {
       signal?.throwIfAborted()

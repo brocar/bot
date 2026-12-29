@@ -62,6 +62,8 @@ export function capabilityGovernedPrincipalUserId(principal: Principal): string 
     case 'workspace_api_key':
     case 'system':
     case 'credential_group_enrollment':
+    case 'worker_enrollment':
+    case 'worker_device':
     case 'scim_connection':
     case 'organization_api_key':
     case 'slack_installation':
@@ -662,6 +664,8 @@ export async function authorizeWorkspaceOperation<C extends WorkspaceAuthorizati
       await requireCapability(null, false, context, operation, options?.executor)
       await refuseRetiredWorkspaceWrite(context.workspaceId, operation, options)
       return
+    case 'worker_enrollment':
+    case 'worker_device':
     case 'resource_delegated':
     case 'organization_delegated':
       throw new PrincipalKindAuthorizationError(principal.kind, operation.id)

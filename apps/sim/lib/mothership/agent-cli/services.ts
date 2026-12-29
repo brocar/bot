@@ -118,7 +118,8 @@ export async function executeAgentCliService(
           throw new OrchestrationError('validation', 'JSON input files require a chat workbench')
         let bytes: Buffer
         try {
-          bytes = await readCliInputFile(sessionKey, path, context.signal)
+          const read = () => readCliInputFile(sessionKey, path, context.signal)
+          bytes = await (context.withWorkbenchTarget ? context.withWorkbenchTarget(read) : read())
         } catch {
           context.signal?.throwIfAborted()
           throw new OrchestrationError(
@@ -180,9 +181,10 @@ export async function executeAgentCliService(
     const files = sessionKey
       ? createWorkbenchFileProvenance({ ...target, organizationId, sessionKey })
       : undefined
-    return request.sink
-      ? applySink(request.sink, sessionKey, result, context.signal, files?.observeOutput)
-      : result
+    const sink = request.sink
+    if (!sink) return result
+    const publish = () => applySink(sink, sessionKey, result, context.signal, files?.observeOutput)
+    return context.withWorkbenchTarget ? context.withWorkbenchTarget(publish) : publish()
   }
   return target.workspaceId
     ? withWorkspaceInvocationScope({ workspaceId: target.workspaceId, organizationId }, execute)

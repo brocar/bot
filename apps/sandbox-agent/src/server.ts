@@ -75,6 +75,7 @@ const STATUS_BY_CODE: Record<SandboxAgentErrorCode, number> = {
 export interface AgentServerDependencies {
   tokenSha256: Buffer
   host: string
+  socket?: string
   port: number
   /** Every file route's operations: the unprivileged file worker, as the sandbox user. */
   files: Pick<FileWorker, 'stat' | 'list' | 'remove' | 'read' | 'write'>
@@ -267,8 +268,7 @@ async function route(request: Request, url: URL, deps: AgentServerDependencies) 
 /** Serves the protocol until the process exits. */
 export function startAgentServer(deps: AgentServerDependencies) {
   return Bun.serve({
-    hostname: deps.host,
-    port: deps.port,
+    ...(deps.socket ? { unix: deps.socket } : { hostname: deps.host, port: deps.port }),
     idleTimeout: IDLE_TIMEOUT_SECONDS,
     maxRequestBodySize: MAX_UPLOAD_BYTES,
     async fetch(request, server) {

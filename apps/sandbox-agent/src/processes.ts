@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { constants } from 'node:os'
+import { dirname } from 'node:path'
 import { createLogger } from '@sim/logger'
 import {
   type ProcessEvent,
@@ -255,7 +256,7 @@ export class ProcessTable {
     const record = new ProcessRecord(
       request.processKey,
       fingerprint,
-      request.reapDescendants === true
+      request.reapDescendants === true || this.accounts.identityFor(request.user).cwd !== undefined
     )
     this.records.set(request.processKey, record)
     if (this.expired) {
@@ -325,16 +326,20 @@ export class ProcessTable {
     }
     if (record.wasCancelled) return this.reject(record, 'cancelled')
 
-    const [file, ...args] = request.argv ?? [...SHELL, request.shell ?? '']
+    const shell = identity.cwd ? ['/bin/bash', '-c'] : SHELL
+    const [file, ...args] = request.argv ?? [...shell, request.shell ?? '']
     const child = spawn(file, args, {
-      cwd: request.cwd ?? identity.home,
+      cwd: request.cwd ?? identity.cwd ?? identity.home,
       env: {
         ...this.baseEnvironment,
         HOME: identity.home,
         USER: identity.name,
         LOGNAME: identity.name,
         ...request.envs,
-        ...(request.reapDescendants ? { [COMMAND_MARKER_ENV]: request.processKey } : {}),
+        ...(identity.cwd && request.verifyCli
+          ? { PATH: `${dirname(request.verifyCli.path)}:${this.baseEnvironment.PATH}` }
+          : {}),
+        ...(record.reapDescendants ? { [COMMAND_MARKER_ENV]: request.processKey } : {}),
       },
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],

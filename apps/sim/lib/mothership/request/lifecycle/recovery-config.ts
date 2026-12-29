@@ -1,3 +1,4 @@
+import { workerDirectoryNameSchema } from '@sim/worker-protocol'
 import { z } from 'zod'
 import { hasCopilotResourceAdmission } from '@/lib/mothership/auth/application-delegation'
 import { COPILOT_REQUEST_MODES } from '@/lib/mothership/constants'
@@ -50,6 +51,8 @@ const PersistedStreamRecoveryConfigSchema = z
     kind: z.enum(DURABLE_STREAM_KINDS),
     resourceAuthoringVersion: z.literal(RESOURCE_AUTHORING_VERSION).optional(),
     billingAdmission: BillingAdmissionSchema.optional(),
+    workerId: z.string().uuid().optional(),
+    workerDirectory: workerDirectoryNameSchema.optional(),
     request: DurableChatRequestSchema,
     goRoute: z.enum(WORKER_ROUTES),
     clientToolPickupExpected: z.boolean(),
@@ -57,6 +60,10 @@ const PersistedStreamRecoveryConfigSchema = z
     requestMode: z.enum(COPILOT_REQUEST_MODES).optional(),
   })
   .strict()
+  .refine((config) => config.workerDirectory === undefined || !!config.workerId, {
+    message: 'workerDirectory requires workerId',
+    path: ['workerDirectory'],
+  })
   .refine(
     (config) =>
       !config.requestMode ||
@@ -66,6 +73,17 @@ const PersistedStreamRecoveryConfigSchema = z
     {
       message: 'Recovery mode must match the admitted request',
     }
+  )
+  .refine(
+    (config) =>
+      !config.workerId ||
+      (config.goRoute === '/api/mothership' &&
+        !!config.request.workspaceId &&
+        !config.request.organizationId &&
+        !config.request.workflowId &&
+        (config.requestMode ?? 'agent') === 'agent' &&
+        (config.request.mode ?? 'agent') === 'agent'),
+    { message: 'Worker recovery requires a workspace agent turn', path: ['workerId'] }
   )
 
 type PersistedStreamRecoveryConfig = z.output<typeof PersistedStreamRecoveryConfigSchema>
@@ -116,6 +134,8 @@ export async function streamRecoveryConfig(
     clientToolPickupExpected: options.clientToolPickupExpected ?? true,
     userTimezone: options.executionContext?.userTimezone,
     requestMode: options.executionContext?.requestMode,
+    workerId: options.executionContext?.workerId ?? options.recovery?.workerId,
+    workerDirectory: options.executionContext?.workerDirectory ?? options.recovery?.workerDirectory,
     ...(resourceAuthoringVersion ? { resourceAuthoringVersion } : {}),
   })
 }

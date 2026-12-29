@@ -50,6 +50,8 @@ import {
   TimeInput,
   ToolInput,
   VariablesInput,
+  WorkerFieldVisibility,
+  WorkerSelector,
   WorkflowInputMapper,
   WorkflowOutputSelector,
   WorkflowSelectorInput,
@@ -450,6 +452,10 @@ const arePropsEqual = (prevProps: SubBlockProps, nextProps: SubBlockProps): bool
   const nextValue = nextProps.subBlockValues?.[subBlockId]?.value
 
   const valueEqual = prevValue === nextValue || isEqual(prevValue, nextValue)
+  const workerDirectoryEqual =
+    !nextProps.config.workerSelector ||
+    prevProps.subBlockValues?.workerDirectory?.value ===
+      nextProps.subBlockValues?.workerDirectory?.value
 
   const configEqual =
     prevProps.config.id === nextProps.config.id && prevProps.config.type === nextProps.config.type
@@ -472,6 +478,7 @@ const arePropsEqual = (prevProps: SubBlockProps, nextProps: SubBlockProps): bool
     missingEqual &&
     prevProps.isPreview === nextProps.isPreview &&
     valueEqual &&
+    workerDirectoryEqual &&
     prevProps.disabled === nextProps.disabled &&
     prevProps.allowExpandInPreview === nextProps.allowExpandInPreview &&
     canonicalToggleEqual &&
@@ -703,6 +710,19 @@ function SubBlockComponent({
         )
 
       case 'dropdown':
+        if (config.workerSelector) {
+          return (
+            <WorkerSelector
+              key={workspaceId}
+              blockId={blockId}
+              subBlockId={config.id}
+              isPreview={isPreview}
+              previewValue={previewValue}
+              directoryPreviewValue={subBlockValues?.workerDirectory?.value}
+              disabled={isDisabled}
+            />
+          )
+        }
         return (
           <div role='presentation' onMouseDown={handleMouseDown}>
             <Dropdown
@@ -1268,7 +1288,7 @@ function SubBlockComponent({
     }
   }
 
-  return (
+  const content = (
     <div
       role='presentation'
       onMouseDown={handleMouseDown}
@@ -1308,6 +1328,19 @@ function SubBlockComponent({
       )}
       {renderInput()}
     </div>
+  )
+
+  return config.workerSelector ? (
+    <WorkerFieldVisibility
+      blockId={blockId}
+      subBlockId={config.id}
+      isPreview={isPreview}
+      previewValue={previewValue}
+    >
+      {content}
+    </WorkerFieldVisibility>
+  ) : (
+    content
   )
 }
 

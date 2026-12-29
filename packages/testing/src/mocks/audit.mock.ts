@@ -275,6 +275,10 @@ const AuditAction = {
   USER_PLATFORM_ROLE_CHANGED: 'user.platform_role_changed',
   WORKSPACE_CREATED: 'workspace.created',
   WORKSPACE_UPDATED: 'workspace.updated',
+  WORKER_ENROLLMENT_ISSUED: 'worker_enrollment.issued',
+  WORKER_ENROLLMENT_REVOKED: 'worker_enrollment.revoked',
+  WORKER_ENROLLED: 'worker.enrolled',
+  WORKER_REVOKED: 'worker.revoked',
   WORKSPACE_DELETED: 'workspace.deleted',
   WORKSPACE_DUPLICATED: 'workspace.duplicated',
   WORKSPACE_FORKED: 'workspace.forked',
@@ -354,6 +358,8 @@ const AuditResourceType = {
   WEBHOOK: 'webhook',
   WORKFLOW: 'workflow',
   WORKSPACE: 'workspace',
+  WORKER_ENROLLMENT: 'worker_enrollment',
+  WORKER: 'worker',
 } as const
 
 /**

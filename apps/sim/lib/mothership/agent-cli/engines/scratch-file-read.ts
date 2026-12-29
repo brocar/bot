@@ -17,17 +17,21 @@ export async function readScratchFile(
 ) {
   if (!runtime.principal || !runtime.chatId)
     throw new OrchestrationError('unauthorized', 'Scratch reads require an authenticated chat')
-  const file = await readChatSandboxFile.execute({
-    principal: runtime.chatPrincipal ?? runtime.principal,
-    input: {
-      chatId: runtime.chatId,
-      ...(runtime.chatOrganizationId
-        ? { organizationId: runtime.chatOrganizationId }
-        : { workspaceId: runtime.workspaceId }),
-      path: reference,
-      maxBytes: options.maxBytes,
-      signal: runtime.signal,
-    },
-  })
+  const principal = runtime.chatPrincipal ?? runtime.principal
+  const chatId = runtime.chatId
+  const read = () =>
+    readChatSandboxFile.execute({
+      principal,
+      input: {
+        chatId,
+        ...(runtime.chatOrganizationId
+          ? { organizationId: runtime.chatOrganizationId }
+          : { workspaceId: runtime.workspaceId }),
+        path: reference,
+        maxBytes: options.maxBytes,
+        signal: runtime.signal,
+      },
+    })
+  const file = await (runtime.withWorkbenchTarget ? runtime.withWorkbenchTarget(read) : read())
   return observePrivateFile({ ...file, source: 'sandbox' }, flags, options, runtime)
 }

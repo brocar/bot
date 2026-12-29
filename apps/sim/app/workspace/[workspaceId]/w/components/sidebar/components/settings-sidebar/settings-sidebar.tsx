@@ -87,7 +87,7 @@ export function SettingsSidebar({
   const { data: session } = useSession()
   const hostContext = useWorkspaceHostContext()
   const deployment = useDeploymentShape()
-  const { hosted, billingEnabled } = deployment
+  const { hosted, billingEnabled, workersEnabled } = deployment
   const { data: generalSettings } = useGeneralSettings()
   const { data: inboxConfig } = useInboxConfig(workspaceId)
 
@@ -132,6 +132,7 @@ export function SettingsSidebar({
       if (item.id === 'requests') {
         return Boolean(hostContext.hostOrganizationId)
       }
+      if (item.requiresWorkers && !workersEnabled) return false
       if (item.requiresSelfHosted && hosted) {
         return false
       }
@@ -237,6 +238,7 @@ export function SettingsSidebar({
     deployment,
     hosted,
     billingEnabled,
+    workersEnabled,
     hasEnterprisePlan,
     isEnterprisePlan,
     subscriptionAccess.hasUsableMaxAccess,

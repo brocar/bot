@@ -32,6 +32,7 @@ import {
 import type { ToolExecutionContext } from '@/lib/mothership/tool-executor/types'
 import { executeFunctionExecute } from '@/lib/mothership/tools/handlers/function-execute'
 import { executeRunCode } from '@/lib/mothership/tools/handlers/run-code'
+import { currentWorkerTarget } from '@/lib/workers/target'
 
 const mockExecuteTool = toolsMockFns.mockExecuteTool
 mockExecuteTool.mockResolvedValue({ success: true, output: {} })
@@ -141,6 +142,73 @@ describe.each([
     registerHandler(toolId, handler)
   })
   afterEach(clearHandlers)
+
+  it('isolates concurrent worker selections at the app tool boundary without routing an unbound call', async () => {
+    const targets = [
+      { workspaceId: 'ws-1', userId: 'user-1', workerId: '44444444-4444-4444-8444-444444444444' },
+      { workspaceId: 'ws-2', userId: 'user-2', workerId: '55555555-5555-4555-8555-555555555555' },
+    ]
+    for (let call = 0; call < 3; call++) {
+      mockExecuteTool.mockImplementationOnce(async () => {
+        await Promise.resolve()
+        return { success: true, output: currentWorkerTarget() ?? null }
+      })
+    }
+    const results = await Promise.all([
+      ...targets.map((target) =>
+        executeTool(
+          toolId,
+          { code: 'return 1' },
+          {
+            ...BASE_CONTEXT,
+            ...target,
+            requestMode: 'agent',
+            copilotToolExecution: true,
+            userPermission: 'write',
+          }
+        )
+      ),
+      executeTool(
+        toolId,
+        { code: 'return 1' },
+        {
+          ...BASE_CONTEXT,
+          requestMode: 'agent',
+          copilotToolExecution: true,
+          userPermission: 'write',
+        }
+      ),
+    ])
+    expect(results).toEqual([
+      { success: true, output: targets[0] },
+      { success: true, output: targets[1] },
+      { success: true, output: null },
+    ])
+    expect(currentWorkerTarget()).toBeUndefined()
+  })
+
+  it.each([
+    { workspaceId: undefined },
+    { userId: '' },
+    { organizationId: 'org-1' },
+    { workflowId: 'workflow-1' },
+    { requestMode: 'assistant' },
+  ])('never executes a bound worker with missing or incompatible scope: %j', async (scope) => {
+    await expect(
+      handler(
+        { code: 'return 1' },
+        {
+          ...BASE_CONTEXT,
+          copilotToolExecution: true,
+          userPermission: 'write',
+          requestMode: 'agent',
+          workerId: '44444444-4444-4444-8444-444444444444',
+          ...scope,
+        }
+      )
+    ).rejects.toThrow('Worker execution requires a workspace agent scope')
+    expect(mockExecuteTool).not.toHaveBeenCalled()
+  })
 
   it('owns the Mothership profile for direct callback and checkpoint dispatch', async () => {
     const params = {

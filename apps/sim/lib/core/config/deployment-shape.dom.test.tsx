@@ -46,6 +46,7 @@ const HOSTED: DeploymentShape = {
   ...resolveDeploymentShape(),
   hosted: true,
   billingEnabled: true,
+  workersEnabled: true,
 }
 
 function apiKeyFieldShown(model: string): boolean {
@@ -89,6 +90,7 @@ describe('env fallback on a document without the root layout', () => {
     expect(document.documentElement.getAttribute(PUBLIC_ENV_ATTRIBUTE)).toBeNull()
     expect(resolveDeploymentShape().hosted).toBe(false)
     expect(getDeploymentShape().hosted).toBe(false)
+    expect(getDeploymentShape().workersEnabled).toBe(false)
 
     for (const model of HOSTED_MODELS) {
       expect(apiKeyFieldShown(model)).toBe(true)

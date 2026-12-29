@@ -5,7 +5,7 @@ import {
   knowledgeDelegationPolicy,
 } from '@/lib/knowledge/application/authorization'
 
-function createKnowledgePrincipal(overrides: Partial<DelegatedPrincipal> = {}): DelegatedPrincipal {
+function createKnowledgePrincipal(): DelegatedPrincipal {
   return {
     kind: 'delegated',
     serviceId: 'copilot',
@@ -17,7 +17,6 @@ function createKnowledgePrincipal(overrides: Partial<DelegatedPrincipal> = {}): 
     issuedAt: new Date(),
     expiresAt: new Date(Date.now() + 60_000),
     resourceScope: { chatId: 'chat-1' },
-    ...overrides,
   }
 }
 

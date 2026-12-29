@@ -8,8 +8,10 @@ import { getCopilotFileOwnerAdapter } from '@/lib/mothership/file-owners'
 import type { AgentCliRawResult, AgentCliRequest } from '@/lib/mothership/generated/agent-cli'
 import type { SecretMountPolicy } from '@/lib/mothership/secret-mount-policy'
 import type { ServerToolContext } from '@/lib/mothership/tools/server/base-tool'
+import type { WorkbenchTargetRunner } from '@/lib/mothership/tools/worker-target'
 
 export interface AgentCliExecutionContext extends Omit<ServerToolContext, 'abortSignal'> {
+  withWorkbenchTarget?: WorkbenchTargetRunner
   /** Null when the run has no caller of its own, as for an unattributed inbox message. */
   secretActorUserId?: string | null
   secretMountPolicy?: SecretMountPolicy

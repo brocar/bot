@@ -95,6 +95,7 @@ const PRICING_BY_PROVIDER: Record<SandboxProviderId, ProviderPricing> = {
     },
   },
   kubernetes: ZERO_COST_PRICING,
+  worker: ZERO_COST_PRICING,
 }
 
 export function createSandboxPricing(

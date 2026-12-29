@@ -10,6 +10,7 @@ import {
   writeSessionSandboxFile,
 } from '@/lib/execution/remote-sandbox/session-files'
 import type { AgentCliRawResult } from '@/lib/mothership/generated/agent-cli'
+import type { WorkbenchTargetRunner } from '@/lib/mothership/tools/worker-target'
 import { projectResolvedSecretModelContent } from '@/executor/utils/resolved-secret-content-projection'
 import { ResolvedSecretTraceRegistry } from '@/executor/utils/resolved-secret-trace-registry'
 
@@ -25,10 +26,12 @@ export async function runCli(
   argv: string[],
   identity: EmbeddedCliIdentity,
   sessionKey: string | null,
-  files?: { observeDownload: SessionFileObserver; observeUpload: SessionFileObserver }
+  files?: { observeDownload: SessionFileObserver; observeUpload: SessionFileObserver },
+  withWorkbenchTarget: WorkbenchTargetRunner = (execute) => execute()
 ): Promise<AgentCliRawResult> {
   const readFile = sessionKey
-    ? (path: string) => readCliInputFile(sessionKey, path, identity.signal)
+    ? (path: string) =>
+        withWorkbenchTarget(() => readCliInputFile(sessionKey, path, identity.signal))
     : undefined
   // Downloads land on the same machine `@path` reads from; without a sandbox session
   // the CLI refuses rather than writing to the server's disk.
@@ -38,10 +41,12 @@ export async function runCli(
         content: ReadableStream<Uint8Array>,
         options: { overwrite: boolean }
       ) => {
-        const written = await writeSessionSandboxFile(sessionKey, path, content, identity.signal, {
-          ...options,
-          ...(files ? { observe: files.observeDownload } : {}),
-        })
+        const written = await withWorkbenchTarget(() =>
+          writeSessionSandboxFile(sessionKey, path, content, identity.signal, {
+            ...options,
+            ...(files ? { observe: files.observeDownload } : {}),
+          })
+        )
         if (written.outcome !== 'written') {
           throw new Error(`Writing ${path} could not be confirmed: ${written.detail}`)
         }
@@ -49,7 +54,9 @@ export async function runCli(
     : undefined
   const openFile = sessionKey
     ? (path: string) =>
-        openSessionFileSnapshot(sessionKey, path, identity.signal, files?.observeUpload)
+        withWorkbenchTarget(() =>
+          openSessionFileSnapshot(sessionKey, path, identity.signal, files?.observeUpload)
+        )
     : undefined
   identity.signal?.throwIfAborted()
   return runEmbeddedCli(argv, identity, {

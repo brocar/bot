@@ -49,6 +49,7 @@ import {
   materializeCopilotCodeSecrets,
   type MaterializedCopilotCodeSecrets,
 } from '@/lib/mothership/tools/secret-mount-materializer.server'
+import { createWorkbenchTarget } from '@/lib/mothership/tools/worker-target'
 import { recordSecretUsage } from '@/lib/secrets/usage/record'
 import { readTableSnapshot } from '@/lib/table/application/read-table-snapshot'
 import {
@@ -544,7 +545,16 @@ export async function executeFunctionExecute(
   params: Record<string, unknown>,
   context: ToolExecutionContext
 ): Promise<ToolExecutionResult> {
+  return createWorkbenchTarget(context)(() => executeWorkbenchFunction(params, context))
+}
+
+async function executeWorkbenchFunction(
+  params: Record<string, unknown>,
+  context: ToolExecutionContext
+): Promise<ToolExecutionResult> {
   const enrichedParams = omit(params, [
+    'workerId',
+    'workerDirectory',
     'secrets',
     'unredactedSecretNames',
     'sandboxProfile',

@@ -35,6 +35,7 @@ import {
   isSlackExtendedScopesEnabled,
   isSsoEnabled,
   isUsageMonitoringEnabled,
+  isWorkersEnabled,
 } from '@/lib/core/config/env-flags'
 
 /**
@@ -114,6 +115,7 @@ export function resolveDeploymentShape(): DeploymentShape {
     hosted: isHosted,
     billingEnabled: isBillingEnabled,
     chatEnabled: isChatEnabled,
+    workersEnabled: isWorkersEnabled,
     azureConfigured: isAzureConfigured,
     cohereConfigured: isCohereConfigured,
     registrationMode: getRegistrationMode(),

@@ -163,6 +163,7 @@
     "@react-email/render": "2.2.0",
     "@sim/audit": "workspace:*",
     "@sim/auth": "workspace:*",
+    "@sim/worker-protocol": "workspace:*",
     "@sim/browser-extension-protocol": "workspace:*",
     "@sim/browser-protocol": "workspace:*",
     "@sim/db": "workspace:*",

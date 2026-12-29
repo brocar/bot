@@ -10,6 +10,7 @@ import type {
   ToolExecutionContext,
   ToolExecutionResult,
 } from '@/lib/mothership/tool-executor/types'
+import { createWorkbenchTarget } from '@/lib/mothership/tools/worker-target'
 
 const logger = createLogger('MothershipSimCli')
 
@@ -38,6 +39,7 @@ export async function executeSimCli(
   }
   try {
     const result = await executeAgentCliRequest(parsed.data, {
+      withWorkbenchTarget: createWorkbenchTarget(context),
       workspaceId: context.workspaceId,
       organizationId: context.organizationId,
       chatOrganizationId: context.chatOrganizationId,

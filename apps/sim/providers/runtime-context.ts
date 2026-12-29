@@ -13,9 +13,11 @@ import {
 } from '@/lib/memory/retrieval-tool-types'
 import { projectToolResultForCopilot } from '@/lib/mothership/request/tools/resolved-secret-result'
 import type { ToolExecutionResult } from '@/lib/mothership/tool-executor/types'
+import { withWorkerTarget, type WorkflowWorkerTarget } from '@/lib/workers/target'
 import {
   CHILD_EXECUTION_ID_OUTPUT_KEY,
   CHILD_TRACE_DISABLED_OUTPUT_KEY,
+  isCustomTool,
 } from '@/executor/constants'
 import type { ExecutionTestHooks, MockedToolCall } from '@/executor/execution/types'
 import type { ExecutionContext } from '@/executor/types'
@@ -38,6 +40,8 @@ export interface ProviderRuntimeContext {
   resolvedSecretTraceRegistry?: ResolvedSecretTraceRegistry
   /** Trusted server execution context inherited by model-emitted tool calls. */
   executionContext?: ExecutionContext
+  /** Private placement for this Agent's own code tools, never a provider request field. */
+  workerTarget?: WorkflowWorkerTarget
   /** Request-scoped provider wire ids mapped back to canonical tool registry ids. */
   toolIdByWireId?: ReadonlyMap<string, string>
   /** Failed canonical Function cost omitted from provider tool-result collections. */
@@ -307,14 +311,18 @@ export async function executeProviderTool(
   }
 
   try {
-    const executionContext = options.executionContext ?? runtimeContext?.executionContext
+    const execute = () =>
+      executeTool(executionToolId, params, {
+        ...options,
+        ...(callerContext ? { executionContext: callerContext } : {}),
+        resolvedSecretTraceRegistry: toolCallRegistry,
+      })
+    const target = runtimeContext?.workerTarget
     const result = memoryRetrieval
       ? await memoryRetrieval.execute(params)
-      : await executeTool(executionToolId, params, {
-          ...options,
-          ...(executionContext ? { executionContext } : {}),
-          resolvedSecretTraceRegistry: toolCallRegistry,
-        })
+      : target && (executionToolId === 'function_execute' || isCustomTool(executionToolId))
+        ? await withWorkerTarget(target, execute)
+        : await execute()
     accumulateToolCost(executionToolId, result, runtimeContext)
     if (!registry || !toolCallRegistry) {
       return recordResult({ rawResponse: result, modelResponse: withoutChildTraceHandle(result) })

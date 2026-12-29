@@ -318,6 +318,24 @@ Return ONLY the JSON array.`,
     },
 
     {
+      id: 'workerId',
+      title: 'Code execution target',
+      type: 'dropdown',
+      workerSelector: true,
+      paramVisibility: 'user-only',
+      hideFromCopilot: true,
+      tooltip:
+        'Run code tools in Sim or on the selected Sim Worker, not the whole Agent. Unavailable workers do not fall back to Sim.',
+    },
+    {
+      id: 'workerDirectory',
+      title: 'Working directory',
+      type: 'dropdown',
+      hidden: true,
+      paramVisibility: 'user-only',
+      hideFromCopilot: true,
+    },
+    {
       id: 'tools',
       title: 'Tools',
       type: 'tool-input',
@@ -521,6 +539,16 @@ Return ONLY the JSON array.`,
     },
   },
   inputs: {
+    workerId: {
+      type: 'string',
+      description:
+        'Static Sim Worker ID for code tools only. Empty or omitted uses Sim; no automatic fallback.',
+    },
+    workerDirectory: {
+      type: 'string',
+      description:
+        'Static directory from the selected Sim Worker inventory. Empty or omitted uses a temporary directory; no automatic fallback.',
+    },
     evaluationState: {
       type: 'string',
       description: 'Content to evaluate: text, a JSON object, or an array',
