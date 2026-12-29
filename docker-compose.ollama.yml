@@ -7,12 +7,13 @@
 #   OLLAMA_URL=http://ollama:11434
 #   COMPOSE_FILE=docker-compose.prod.yml:docker-compose.ollama.yml
 #   COMPOSE_PROFILES=cpu
+#   KB_EMBEDDING_MODEL=ollama/nomic-embed-text  # optional, for new knowledge bases
 #
 # Then start the stack:
 #
 #   docker compose up -d
 #
-# Pull the starter model once (Ollama must already be running):
+# Pull the starter model and any configured Ollama embedding model once:
 #
 #   docker compose --profile setup run --rm model-setup
 #
@@ -26,6 +27,7 @@ services:
       # alone still points the app at Ollama. Both Ollama services answer to
       # the network name `ollama`.
       - 'OLLAMA_URL=${OLLAMA_URL:?set OLLAMA_URL=http://ollama:11434 in .env}'
+      - KB_EMBEDDING_MODEL=${KB_EMBEDDING_MODEL:-}
 
   # NVIDIA GPU (needs the NVIDIA Container Toolkit on the host).
   ollama:
@@ -83,8 +85,15 @@ services:
     restart: 'no'
     environment:
       - OLLAMA_HOST=ollama:11434
-    entrypoint: ['/bin/sh', '-c']
-    command: ['until ollama list >/dev/null 2>&1; do sleep 2; done && ollama pull gemma3:4b']
+      - KB_EMBEDDING_MODEL=${KB_EMBEDDING_MODEL:-}
+    entrypoint: ['/bin/sh', '-ec']
+    command:
+      - |
+        until ollama list >/dev/null 2>&1; do sleep 2; done
+        case "$$KB_EMBEDDING_MODEL" in
+          ollama/?*) ollama pull "$${KB_EMBEDDING_MODEL#ollama/}" ;;
+        esac
+        ollama pull gemma3:4b
 
 volumes:
   ollama_data:
