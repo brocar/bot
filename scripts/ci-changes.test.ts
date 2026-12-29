@@ -463,6 +463,7 @@ describe('CI task attribution through real Turborepo', () => {
     ['test-public-routes-e2e.ts', 'public-routes'],
     ['test-sign-in-lockout-e2e.ts', 'sign-in-lockout'],
     ['test-sso-oidc-e2e.ts', 'sso-oidc'],
+    ['test-mcp-tooling-e2e.ts', 'mcp-tooling'],
   ])('runs the affected acceptance boundary for %s', (file, group) => {
     const plan = classifyFiles([`apps/sim/scripts/${file}`])
     expect(plan.fallback).toBeUndefined()
@@ -520,6 +521,7 @@ describe('CI task attribution through real Turborepo', () => {
       'desktop-inbox',
       'markdown-viewer-chromium',
       'markdown-viewer-webkit',
+      'mcp-tooling',
       'mobile',
       'organization-search',
       'project-files',

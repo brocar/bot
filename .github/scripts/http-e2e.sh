@@ -3,7 +3,7 @@
 # CI groups, which reuse the production build from `e2e-build`.
 # The job extracts it into apps/sim/.next before running these suites.
 #
-# Usage: http-e2e.sh <scim|cli|workflow-stop-after|desktop-inbox|assistant-actions|organization-search|search-permissions|browser-extension|browser-extension-native|browser-extension-navigation|browser-extension-composer|browser-extension-capture|browser-extension-access|project-files|markdown-viewer|markdown-viewer-chromium|markdown-viewer-webkit|workflow-code-ui|sign-in-lockout|sso-oidc|mobile|public-routes>   (run from apps/sim)
+# Usage: http-e2e.sh <scim|cli|workflow-stop-after|desktop-inbox|assistant-actions|organization-search|search-permissions|browser-extension|browser-extension-native|browser-extension-navigation|browser-extension-composer|browser-extension-capture|browser-extension-access|project-files|markdown-viewer|markdown-viewer-chromium|markdown-viewer-webkit|workflow-code-ui|sign-in-lockout|sso-oidc|mobile|public-routes|mcp-tooling>   (run from apps/sim)
 #
 # The job provides DATABASE_URL, BETTER_AUTH_SECRET, ENCRYPTION_KEY and a Redis on 127.0.0.1:6379
 # (Redis is required, so every app and realtime server gets REDIS_URL); each group sets the rest of
@@ -21,7 +21,7 @@
 # telemetry flush runs detached and still writes .next/dev).
 set -euo pipefail
 
-group=${1:?usage: http-e2e.sh <scim|cli|workflow-stop-after|desktop-inbox|assistant-actions|organization-search|search-permissions|browser-extension|browser-extension-native|browser-extension-navigation|browser-extension-composer|browser-extension-capture|browser-extension-access|project-files|markdown-viewer|markdown-viewer-chromium|markdown-viewer-webkit|workflow-code-ui|sign-in-lockout|sso-oidc|mobile|public-routes>}
+group=${1:?usage: http-e2e.sh <scim|cli|workflow-stop-after|desktop-inbox|assistant-actions|organization-search|search-permissions|browser-extension|browser-extension-native|browser-extension-navigation|browser-extension-composer|browser-extension-capture|browser-extension-access|project-files|markdown-viewer|markdown-viewer-chromium|markdown-viewer-webkit|workflow-code-ui|sign-in-lockout|sso-oidc|mobile|public-routes|mcp-tooling>}
 
 # The Playwright browsers each group drives, as install-playwright.sh arguments (mobile chooses its
 # own below). `http-e2e.sh <group> --install-browsers` installs just these and exits, so CI can
@@ -62,12 +62,15 @@ round_trips_log=''
 realtime_tag=''
 realtime_log=''
 browsers_pid=''
+mcp_private_dir=''
+mcp_public_dir=''
 local_app_url=''
 # `dev` or `start`; a group sets it before start_app.
 app_server=${E2E_APP_SERVER:-dev}
 
 finish() {
   local status=$?
+  if [ "$group" = mcp-tooling ]; then trap '' INT TERM; fi
   if [ -n "$server_pid" ]; then
     bash "$GITHUB_WORKSPACE/.github/scripts/stop-session.sh" "$server_pid" "$app_tag" || status=1
     wait "$server_pid" 2>/dev/null || true
@@ -81,7 +84,7 @@ finish() {
     elif [ -n "$status_log" ]; then
       awk '/^ (GET|POST|PUT|PATCH|DELETE|HEAD) \/api\// { print }' "$server_log" > "$status_log"
     fi
-    if [ "$status" -ne 0 ]; then
+    if [ "$status" -ne 0 ] && [ "$group" != mcp-tooling ]; then
       tail -n 200 "$server_log"
     fi
   fi
@@ -99,6 +102,11 @@ finish() {
   if [ -n "$browsers_pid" ]; then
     kill -- "-$browsers_pid" 2>/dev/null || true
     wait "$browsers_pid" 2>/dev/null || true
+  fi
+  if [ -n "$mcp_private_dir" ]; then
+    bash "$GITHUB_WORKSPACE/.github/scripts/publish-mcp-tooling-reports.sh" \
+      "$mcp_private_dir" "$mcp_public_dir" "$status" || status=1
+    rm -rf -- "$mcp_private_dir" || status=1
   fi
   exit "$status"
 }
@@ -520,6 +528,31 @@ JS
     MOBILE_E2E_AUTH_SECRET="$BETTER_AUTH_SECRET" \
     MOBILE_E2E_REPORT_PATH="$report_dir/mobile-e2e-report.json" \
       bun run test:mobile:e2e
+    ;;
+
+  mcp-tooling)
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    mcp_public_dir="$report_dir"
+    umask 077
+    mkdir -p "$RUNNER_TEMP/mcp-tooling-private"
+    mcp_private_dir=$(mktemp -d "$RUNNER_TEMP/mcp-tooling-private/run.XXXXXX")
+    report_dir="$mcp_private_dir"
+    export NEXT_PUBLIC_FORCE_HOSTED=false
+    export INTERNAL_API_SECRET=mcp-tooling-http-ci-local-secret-at-least-32-characters
+    export API_ENCRYPTION_KEY="$ENCRYPTION_KEY"
+    export EGRESS_ALLOWED_HOSTS=127.0.0.1
+    export IVM_POOL_SIZE=1 IVM_MAX_CONCURRENT=2 IVM_MAX_PER_WORKER=2
+    start_app mcp-tooling 3042 'MCP tooling'
+    # Load the broad operation catalog before a probe spends its bounded authenticated request.
+    mcp_warm_status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+      --max-time "$ready_timeout_seconds" "$local_app_url/api/mcp")
+    if [ "$mcp_warm_status" != 401 ]; then
+      echo '::error::Unauthenticated MCP warm-up did not return 401.'
+      exit 1
+    fi
+    bash "$GITHUB_WORKSPACE/.github/scripts/mcp-tooling-probes.sh" \
+      "$local_app_url" "$DATABASE_URL" "$report_dir"
     ;;
 
   public-routes)

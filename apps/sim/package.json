@@ -68,6 +68,7 @@
     "ci:e2e-workflow-code-ui": "bash ../../.github/scripts/http-e2e.sh workflow-code-ui",
     "ci:e2e-sign-in-lockout": "bash ../../.github/scripts/http-e2e.sh sign-in-lockout",
     "ci:e2e-sso-oidc": "bash ../../.github/scripts/http-e2e.sh sso-oidc",
+    "ci:e2e-mcp-tooling": "bash ../../.github/scripts/http-e2e.sh mcp-tooling",
     "ci:e2e-public-routes": "bash ../../.github/scripts/http-e2e.sh public-routes",
     "ci:integration": "vitest run --mode integration",
     "ci:desktop-live": "cd ../desktop && bunx --no-install playwright test e2e/desktop-tools-live-sim.spec.ts",
