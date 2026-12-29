@@ -665,7 +665,7 @@ export const WorkflowBlock = memo(function WorkflowBlock({
 
   const contentRef = useRef<HTMLDivElement>(null)
 
-  const { chatEnabled } = useDeploymentShape()
+  const { chatEnabled, copilotEnabled = chatEnabled } = useDeploymentShape()
   const { workspaceId } = useWorkflowScope()
   const currentWorkflowId = useScopedWorkflowId()
 
@@ -1316,7 +1316,7 @@ export const WorkflowBlock = memo(function WorkflowBlock({
       }}
       sunsetStatus={sunset?.status}
       sunsetTooltip={sunset?.tooltip}
-      canFixSunset={canEditWorkflow && chatEnabled}
+      canFixSunset={canEditWorkflow && copilotEnabled}
       onFixSunset={onFixSunset}
       shouldShowScheduleBadge={shouldShowScheduleBadge}
       scheduleIsDisabled={Boolean(scheduleInfo?.isDisabled)}

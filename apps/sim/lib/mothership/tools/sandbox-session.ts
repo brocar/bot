@@ -8,6 +8,7 @@ import { generateId } from '@sim/utils/id'
 import { toRecord } from '@sim/utils/object'
 import { CLI_HOST_ENV, MOTHERSHIP_CLI_HOST } from 'sim/host'
 import { env } from '@/lib/core/config/env'
+import { isLocalAgentEnabled } from '@/lib/core/config/env-flags'
 import { encryptSecret } from '@/lib/core/security/encryption'
 import { getBaseUrl } from '@/lib/core/utils/urls'
 import {
@@ -200,7 +201,8 @@ export async function buildMothershipSandboxSession(args: {
   signal?: AbortSignal
 }): Promise<SandboxSessionRequest> {
   args.signal?.throwIfAborted()
-  if (getSimConnection().mode === 'checkpoint') return { key: args.sessionKey }
+  if (isLocalAgentEnabled || getSimConnection().mode === 'checkpoint')
+    return { key: args.sessionKey }
   const cli = await workbenchCli(args.userId, args.signal)
   let cliEnvs: Record<string, string> | undefined
   let outputProvenance: SandboxSessionRequest['outputProvenance']

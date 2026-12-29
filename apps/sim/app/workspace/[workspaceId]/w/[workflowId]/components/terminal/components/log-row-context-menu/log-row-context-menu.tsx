@@ -40,7 +40,7 @@ export const LogRowContextMenu = memo(function LogRowContextMenu({
   onClearConsole,
   onFixInCopilot,
 }: LogRowContextMenuProps) {
-  const { chatEnabled } = useDeploymentShape()
+  const { chatEnabled, copilotEnabled = chatEnabled } = useDeploymentShape()
   const hasRunId = entry?.executionId != null
 
   const isBlockFiltered = entry ? filters.blockIds.has(entry.blockId) : false
@@ -75,7 +75,7 @@ export const LogRowContextMenu = memo(function LogRowContextMenu({
         )}
 
         {/* Fix in Chat - only for error rows */}
-        {chatEnabled && entry && !entry.success && (
+        {copilotEnabled && entry && !entry.success && (
           <>
             <PopoverItem
               onClick={() => {

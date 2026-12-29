@@ -57,12 +57,12 @@ afterEach(() => {
 })
 
 describe('OrganizationProvider', () => {
-  it("seeds the context's deployment shape before children render and follows its chat switch", () => {
-    /** Differs from this environment's env fallback in every field read below. */
+  it('seeds the deployment shape before children render and skips organization streams for standalone-only Chat', () => {
     const fallback = resolveDeploymentShape()
     const deployment = {
       ...fallback,
-      chatEnabled: !fallback.chatEnabled,
+      chatEnabled: true,
+      copilotEnabled: false,
       features: { ...fallback.features, scim: !fallback.features.scim },
     }
     const context = {
@@ -95,7 +95,7 @@ describe('OrganizationProvider', () => {
     expect(getDeploymentShape()).toBe(deployment)
     expect(mockUseMothershipChatEvents).toHaveBeenCalledWith(
       { organizationId: 'org-1' },
-      deployment.chatEnabled
+      deployment.copilotEnabled
     )
   })
 })

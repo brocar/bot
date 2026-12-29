@@ -152,7 +152,7 @@ export const Panel = memo(function Panel() {
   const { workspaceId, workflowId: scopedWorkflowId } = useWorkflowScope()
 
   const posthog = usePostHog()
-  const { chatEnabled } = useDeploymentShape()
+  const { chatEnabled, copilotEnabled = chatEnabled } = useDeploymentShape()
   const posthogRef = useRef(posthog)
 
   const panelRef = useRef<HTMLElement>(null)
@@ -198,7 +198,7 @@ export const Panel = memo(function Panel() {
    * `hidden`, so a persisted `activeTab: 'copilot'` would hide all of them and
    * paint an empty panel — resolve it to the toolbar instead.
    */
-  const isCopilotTabAvailable = chatEnabled && isCapabilityAllowed('copilot.use')
+  const isCopilotTabAvailable = copilotEnabled && isCapabilityAllowed('copilot.use')
   const activeTab: PanelTab =
     storedActiveTab === 'copilot' && !isCopilotTabAvailable ? 'toolbar' : storedActiveTab
   /**

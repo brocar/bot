@@ -166,6 +166,8 @@ export const env = createEnv({
     COPILOT_TOOL_PERMISSIONS_ENABLED:      z.boolean().optional(),
     /** Enables Mothership Plan mode and memory spaces for effective super-users. */
     MOTHERSHIP_BENCHMARK_ENABLED:          z.boolean().optional(),
+    SIM_AGENT_BACKEND:                     z.literal('local').optional(),          // Opt self-hosted workspace Chat into local inference instead of Mothership
+    SIM_LOCAL_AGENT_MODEL:                 z.string().optional(),                  // Model for the local agent
     SIM_AGENT_API_URL:                     z.string().url().optional(),            // URL for internal sim agent API
     MSHIP_SYSPROMPT_OVERRIDE:              z.string().min(1).optional(),           // Enterprise-only highest-priority Mothership system prompt override forwarded by Sim
     COPILOT_SOURCE_ENV:                    z.enum(['dev', 'staging', 'prod']).optional(), // Source Sim environment sent to mothership for callbacks
@@ -796,7 +798,7 @@ export const env = createEnv({
     NEXT_PUBLIC_COHERE_CONFIGURED:         z.string().optional(),              // Deprecated: the server now derives this from COHERE_API_KEY (or COHERE_API_KEY_1/2/3); still honored, with a warning
 
     // Feature Flags
-    NEXT_PUBLIC_CHAT_DISABLED:             z.boolean().optional(),                   // Hide the Chat module (self-hosted shows it only with COPILOT_API_KEY)
+    NEXT_PUBLIC_CHAT_DISABLED:             z.boolean().optional(),                   // Hide Chat regardless of the configured backend
     NEXT_PUBLIC_STATUS_NOTICE_PREVIEW:     z.boolean().optional(),                   // Force the sidebar service-status notice into its critical preview state
     NEXT_PUBLIC_TURNSTILE_SITE_KEY:        z.string().min(1).optional(),           // Cloudflare Turnstile site key for captcha widget
   },

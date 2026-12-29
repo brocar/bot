@@ -1,4 +1,5 @@
 import type { Context } from '@opentelemetry/api'
+import { isLocalAgentEnabled } from '@/lib/core/config/env-flags'
 import { TraceAttr } from '@/lib/mothership/observability/trace-attributes'
 import { mothershipRequestHeaders } from '@/lib/mothership/request/headers'
 import { fetchWorker } from '@/lib/mothership/request/worker/fetch'
@@ -34,6 +35,7 @@ export async function requestStreamSteering(params: {
     otelContext,
   } = params
 
+  if (isLocalAgentEnabled) return { queued: false, status: 409 }
   const headers = mothershipRequestHeaders()
 
   const controller = new AbortController()

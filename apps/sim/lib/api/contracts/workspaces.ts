@@ -288,6 +288,10 @@ export const deploymentShapeSchema = z.object({
   hosted: z.boolean(),
   billingEnabled: z.boolean(),
   chatEnabled: z.boolean(),
+  /** Mothership-dependent surfaces. Older servers use `chatEnabled` for both. */
+  copilotEnabled: z.boolean().optional(),
+  localAgentEnabled: z.boolean().optional(),
+  localAgentModel: z.string().optional(),
   azureConfigured: z.boolean(),
   cohereConfigured: z.boolean(),
   features: deploymentFeaturesSchema,

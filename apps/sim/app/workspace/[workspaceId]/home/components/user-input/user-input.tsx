@@ -33,8 +33,10 @@ import {
   SendButton,
   usePromptEditor,
 } from '@/app/workspace/[workspaceId]/home/components/user-input/components'
+import { EffortSelector } from '@/app/workspace/[workspaceId]/home/components/user-input/components/effort-selector'
 import { ExecutionTargetSelector } from '@/app/workspace/[workspaceId]/home/components/user-input/components/execution-target-selector'
 import { InputToolbar } from '@/app/workspace/[workspaceId]/home/components/user-input/components/input-toolbar'
+import { ModelSelector } from '@/app/workspace/[workspaceId]/home/components/user-input/components/model-selector'
 import { usePromptHistory } from '@/app/workspace/[workspaceId]/home/components/user-input/hooks/use-prompt-history'
 import { handleMothershipAddContextEvent } from '@/app/workspace/[workspaceId]/home/components/user-input/mothership-context-event'
 import { useChatPlanRequired } from '@/app/workspace/[workspaceId]/home/hooks/use-chat-plan-required'
@@ -55,6 +57,7 @@ import { useSettingsNavigation } from '@/hooks/use-settings-navigation'
 import { useVoiceInput } from '@/hooks/use-voice-input'
 import { useChatPlanModalStore } from '@/stores/modals/chat-plan/store'
 import { type DraftPayload, useMothershipDraftsStore } from '@/stores/mothership-drafts/store'
+import { useMothershipExecutionTargetStore } from '@/stores/mothership-execution-target/store'
 import type { ChatContext, ChatQuoteContext } from '@/stores/panel'
 
 const logger = createLogger('UserInput')
@@ -129,7 +132,10 @@ const UserInputImpl = forwardRef<UserInputHandle, UserInputProps>(function UserI
   ref
 ) {
   const { workspaceId } = useParams<{ workspaceId: string }>()
-  const { workersEnabled } = useDeploymentShape()
+  const { workersEnabled, localAgentEnabled } = useDeploymentShape()
+  const localModel = useMothershipExecutionTargetStore((state) =>
+    executionTargetScope ? state.localModels[executionTargetScope] : undefined
+  )
   const { navigateToSettings } = useSettingsNavigation()
   const { userId, onContextAdd, onContextRemove } = useChatSurface()
   // Server HTML cannot see the stored draft; hydration renders without it and the mount restore applies it.
@@ -523,6 +529,7 @@ const UserInputImpl = forwardRef<UserInputHandle, UserInputProps>(function UserI
       wasSendingRef.current &&
       !isSending &&
       composerOwnsFocusRef.current &&
+      !document.activeElement?.matches('[role="combobox"]') &&
       document.hasFocus()
     ) {
       textareaRef.current?.focus()
@@ -535,7 +542,12 @@ const UserInputImpl = forwardRef<UserInputHandle, UserInputProps>(function UserI
    * they must keep focus rather than returning it to the composer.
    */
   const handleContainerClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button, [role="dialog"], [role="menu"]')) return
+    if (
+      (e.target as HTMLElement).closest(
+        'button, input, [role="listbox"], [role="dialog"], [role="menu"]'
+      )
+    )
+      return
     textareaRef.current?.focus()
   }
 
@@ -746,6 +758,23 @@ const UserInputImpl = forwardRef<UserInputHandle, UserInputProps>(function UserI
               </Chip>
             )}
           </>
+        }
+        selectionControl={
+          localAgentEnabled && executionTargetScope && requestMode === 'agent' ? (
+            <>
+              <ModelSelector
+                key={executionTargetScope}
+                workspaceId={workspaceId}
+                value={localModel}
+                onChange={(model) =>
+                  useMothershipExecutionTargetStore
+                    .getState()
+                    .setLocalModel(executionTargetScope, model)
+                }
+              />
+              <EffortSelector />
+            </>
+          ) : undefined
         }
         voiceControl={
           isSttSupported && (

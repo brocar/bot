@@ -12,6 +12,7 @@ import {
   workspaceSearchFiltersSchema,
 } from '@/lib/api/contracts/knowledge/search'
 import { chatContextsSchema } from '@/lib/api/contracts/mothership-chat-context'
+import { localChatModelSchema } from '@/lib/api/contracts/mothership-chats'
 import { mothershipResourceAttachmentSchema as ResourceAttachmentSchema } from '@/lib/api/contracts/mothership-resources'
 import { isZodError, validationErrorResponse } from '@/lib/api/server'
 import { getSession } from '@/lib/auth'
@@ -19,6 +20,7 @@ import {
   resolveBillingAttribution,
   resolveOrganizationBillingAttribution,
 } from '@/lib/billing/core/attribution'
+import { isLocalAgentEnabled, localAgentModel } from '@/lib/core/config/env-flags'
 import { type AtomicClaimResult, chatSendIdempotency } from '@/lib/core/idempotency'
 import { asOrchestrationError, statusForOrchestrationError } from '@/lib/core/orchestration/types'
 import type { ResourceScope } from '@/lib/core/resource-scope'
@@ -93,7 +95,13 @@ import { prepareExecutionContext } from '@/lib/mothership/tools/handlers/context
 import { chatTurnSurface, recordMemberActivity } from '@/lib/organizations/member-activity/record'
 import { isWorkspaceCapabilityWithheld } from '@/lib/permission-groups/capability-assertions'
 import { capabilityRefusalResponse } from '@/lib/permission-groups/capability-response'
+import {
+  assertPermissionsAllowed,
+  ModelNotAllowedError,
+  ProviderNotAllowedError,
+} from '@/lib/permission-groups/permission-check'
 import { captureServerEvent } from '@/lib/posthog/server'
+import { listOmniRouteModels } from '@/lib/provider-models/application/list-models'
 import { requireWorkerTarget } from '@/lib/workers/application/target'
 import { resolveWorkflowIdForUser } from '@/lib/workflows/utils'
 import {
@@ -144,6 +152,7 @@ const ChatMessageSchema = z
     organizationId: z.string().min(1).max(200).optional(),
     workflowName: z.string().optional(),
     model: z.string().optional().default(DEFAULT_MODEL),
+    localModel: localChatModelSchema,
     mode: z.enum(COPILOT_REQUEST_MODES).optional().default('agent'),
     assistantSearch: workspaceSearchFiltersSchema.optional(),
     assistantFast: z.boolean().optional(),
@@ -823,8 +832,35 @@ export async function handleUnifiedChatPost(req: NextRequest) {
     }
     const authenticatedUserId = session.user.id
     const authenticatedUserEmail = session.user.email
+    const principal: SessionPrincipal = {
+      kind: 'session',
+      userId: authenticatedUserId,
+      sessionId: session.session.id,
+    }
 
     const body = ChatMessageSchema.parse(await req.json())
+    if (
+      body.localModel &&
+      (!isLocalAgentEnabled ||
+        !body.workspaceId ||
+        body.workflowId ||
+        body.workflowName ||
+        body.organizationId ||
+        body.mode !== 'agent' ||
+        (!body.chatId && !body.createNewChat))
+    ) {
+      return createBadRequestResponse('Model selection requires a local workspace agent chat.')
+    }
+    if (
+      isLocalAgentEnabled &&
+      !body.workflowId &&
+      !body.organizationId &&
+      (body.fileAttachments?.length || body.resourceAttachments?.length || body.contexts?.length)
+    ) {
+      return createBadRequestResponse(
+        'Local Chat supports text only. Remove attached files and resources before sending.'
+      )
+    }
     if (body.workerId && body.workspaceId) {
       try {
         await requireWorkerTarget({
@@ -898,11 +934,7 @@ export async function handleUnifiedChatPost(req: NextRequest) {
         () =>
           resolveBranch({
             authenticatedUserId,
-            principal: {
-              kind: 'session',
-              userId: authenticatedUserId,
-              sessionId: session.session.id,
-            },
+            principal,
             workflowId: body.workflowId,
             workflowName: body.workflowName,
             workspaceId: body.workspaceId,
@@ -958,6 +990,37 @@ export async function handleUnifiedChatPost(req: NextRequest) {
         activeOtelRoot.span.setAttribute(TraceAttr.HttpStatusCode, 403)
         activeOtelRoot.finish('error')
         return capabilityRefusalResponse(chatCapability)
+      }
+
+      if (body.localModel) {
+        const { models } = await listOmniRouteModels.execute({
+          principal,
+          input: { workspaceId: branch.workspaceId },
+        })
+        if (!models.includes(body.localModel)) {
+          activeOtelRoot.span.setAttribute(TraceAttr.HttpStatusCode, 400)
+          activeOtelRoot.finish('error')
+          return createBadRequestResponse('The selected local model is unavailable.')
+        }
+      }
+      const effectiveLocalModel =
+        branch.kind === 'workspace' ? (body.localModel ?? localAgentModel) : undefined
+      if (effectiveLocalModel) {
+        try {
+          await assertPermissionsAllowed({
+            userId: authenticatedUserId,
+            workspaceId: branch.workspaceId,
+            model: effectiveLocalModel,
+            grants: true,
+            signal: req.signal,
+          })
+        } catch (error) {
+          if (!(error instanceof ModelNotAllowedError || error instanceof ProviderNotAllowedError))
+            throw error
+          activeOtelRoot.span.setAttribute(TraceAttr.HttpStatusCode, 403)
+          activeOtelRoot.finish('error')
+          return NextResponse.json({ error: error.message }, { status: 403 })
+        }
       }
 
       const assistantImages =
@@ -1090,8 +1153,7 @@ export async function handleUnifiedChatPost(req: NextRequest) {
       activeOtelRoot.setRequestShape({
         branchKind: branch.kind,
         mode: body.mode,
-        /** Only Plan's model is known here; the worker resolves the default and provider. */
-        model: modelSelection?.model,
+        model: effectiveLocalModel ?? modelSelection?.model,
         createNewChat: body.createNewChat,
         prefetch: body.prefetch,
         fileAttachmentsCount: body.fileAttachments?.length ?? 0,
@@ -1386,6 +1448,7 @@ export async function handleUnifiedChatPost(req: NextRequest) {
             notifyWorkspaceStatus: branch.notifyChatStatus,
             // The effort this turn actually runs at, so the stored pick is always one it can use.
             effortChoice: effortChoice && body.effort,
+            localModel: effectiveLocalModel,
             desktopDeviceId: backgroundExecutorDeviceId(body),
           },
         })
@@ -1402,7 +1465,10 @@ export async function handleUnifiedChatPost(req: NextRequest) {
         })
       }
       const stream = createSSEStream({
-        requestPayload,
+        // Local choices are not part of the hosted worker protocol or replayable recovery intent.
+        requestPayload: effectiveLocalModel
+          ? { ...requestPayload, localModel: effectiveLocalModel, model: effectiveLocalModel }
+          : requestPayload,
         admittedRun,
         userId: authenticatedUserId,
         streamId: userMessageId,

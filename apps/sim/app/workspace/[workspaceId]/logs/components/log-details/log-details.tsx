@@ -346,7 +346,7 @@ export function LogDetailsContent({
     ...logDetailsTabUrlKeys,
   })
   const { copied: copiedRunId, copy: copyRunId } = useCopyToClipboard({ resetMs: 1500 })
-  const { chatEnabled } = useDeploymentShape()
+  const { chatEnabled, copilotEnabled = chatEnabled } = useDeploymentShape()
 
   const scrollAreaRef = useRef<HTMLDivElement>(null)
 
@@ -476,7 +476,7 @@ export function LogDetailsContent({
    * mothership-triggered logs are excluded — `isLikelyExecution` already encodes
    * "has an executionId and isn't a mothership run".
    */
-  const canTroubleshoot = chatEnabled && log.status === 'failed' && isLikelyExecution
+  const canTroubleshoot = copilotEnabled && log.status === 'failed' && isLikelyExecution
 
   /**
    * Hands the failed run to Chat. When a chat is already mounted (e.g. the run

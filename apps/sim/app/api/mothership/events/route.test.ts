@@ -77,6 +77,14 @@ describe('Mothership owner-scoped event stream', () => {
     expect(subscribe).not.toHaveBeenCalled()
   })
 
+  it('does not open organization streams for standalone-only Chat', async () => {
+    setEnvFlags({ isChatEnabled: true, isCopilotEnabled: false })
+    const abort = new AbortController()
+    const response = await GET(request('organizationId=org-1', abort.signal))
+    abort.abort()
+    expect(response.status).toBe(404)
+  })
+
   it('refuses a non-member or disabled organization before subscribing', async () => {
     authorize.mockRejectedValue(new OrchestrationError('forbidden', 'Search is not enabled'))
     expect((await GET(request('organizationId=org-1'))).status).toBe(403)

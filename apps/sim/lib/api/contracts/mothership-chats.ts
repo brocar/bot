@@ -169,9 +169,17 @@ const mothershipExecuteBodySchema = z.object({
 
 export const mothershipEventsQuerySchema = mothershipChatOwnerSchema
 
+/** Local Chat names a model exactly as the deployment catalog lists it. */
+export const localChatModelSchema = z
+  .string()
+  .max(512)
+  .regex(/^omniroute\/\S.*$/, 'localModel must be an OmniRoute model ID')
+  .optional()
+
 export const mothershipChatPostEnvelopeSchema = z
   .object({
     message: z.string().max(MAX_CHAT_MESSAGE_LENGTH).optional(),
+    localModel: localChatModelSchema,
     contexts: z.array(mothershipContextInputSchema).max(MAX_CHAT_CONTEXTS).optional(),
     chatId: z.string().optional(),
     workflowId: z.string().optional(),

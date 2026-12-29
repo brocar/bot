@@ -15,7 +15,7 @@ import {
   internalSessionAuth,
   InternalUnauthenticatedError,
 } from '@/lib/api/server/routes/internal-json-route'
-import { isChatEnabled } from '@/lib/core/config/env-flags'
+import { isChatEnabled, isCopilotEnabled } from '@/lib/core/config/env-flags'
 import { asOrchestrationError } from '@/lib/core/orchestration/types'
 import { withRouteHandler } from '@/lib/core/utils/with-route-handler'
 import { createSSEStream, createWorkspaceSSE } from '@/lib/events/sse-endpoint'
@@ -68,6 +68,7 @@ export const GET = withRouteHandler(async (request: NextRequest) => {
     if (!validation.success) return validationErrorResponse(validation.error)
     const { organizationId } = validation.data
     if (!organizationId) return mothershipEventsHandler(request, principal)
+    if (!isCopilotEnabled) return new Response(null, { status: 404 })
 
     const revalidate = async () => {
       await authorizeOrganizationChatEvents.execute({ principal, input: { organizationId } })

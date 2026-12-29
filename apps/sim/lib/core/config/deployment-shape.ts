@@ -16,6 +16,7 @@ import {
   isBillingEnabled,
   isChatEnabled,
   isCohereConfigured,
+  isCopilotEnabled,
   isCredentialGroupsEnabled,
   isCustomBlocksEnabled,
   isDataDrainsEnabled,
@@ -25,6 +26,7 @@ import {
   isHosted,
   isInboxEnabled,
   isInvitationsDisabled,
+  isLocalAgentEnabled,
   isOrganizationsEnabled,
   isPiCloudEnabled,
   isPublicApiDisabled,
@@ -36,6 +38,7 @@ import {
   isSsoEnabled,
   isUsageMonitoringEnabled,
   isWorkersEnabled,
+  localAgentModel,
 } from '@/lib/core/config/env-flags'
 
 /**
@@ -115,6 +118,8 @@ export function resolveDeploymentShape(): DeploymentShape {
     hosted: isHosted,
     billingEnabled: isBillingEnabled,
     chatEnabled: isChatEnabled,
+    copilotEnabled: isCopilotEnabled,
+    ...(isLocalAgentEnabled ? { localAgentEnabled: true, localAgentModel } : {}),
     workersEnabled: isWorkersEnabled,
     azureConfigured: isAzureConfigured,
     cohereConfigured: isCohereConfigured,

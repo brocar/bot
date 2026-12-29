@@ -31,7 +31,7 @@ import type { MothershipTableViewContext } from '@/lib/api/contracts/mothership-
 import { useSession } from '@/lib/auth/client'
 import { buildResourceAttachments } from '@/lib/browser-agent/attachments'
 import { cancelActiveBrowserTools, initBrowserAgentTransport } from '@/lib/browser-agent/transport'
-import { useDeploymentShape } from '@/lib/core/config/deployment-shape'
+import { getDeploymentShape, useDeploymentShape } from '@/lib/core/config/deployment-shape'
 import { MothershipHandoffStorage } from '@/lib/core/utils/browser-storage'
 import { withinDeadline } from '@/lib/core/utils/deadline'
 import { readSSELines } from '@/lib/core/utils/sse'
@@ -309,7 +309,7 @@ export interface UseChatReturn {
   /** Why a send, stop, reconnect or later history read failed. */
   error: string | null
   resolvedChatId: string | undefined
-  /** Session-only worker selection scope for the workspace Agent composer. */
+  /** Worker and local model selection scope for the workspace Agent composer. */
   executionTargetScope: string | undefined
   /** Existing chat id, or the short-lived provisional scope before first send. */
   desktopScopeId: string
@@ -784,7 +784,7 @@ export function useChat(
   const router = useRouter()
   const queryClient = useQueryClient()
   const chatPlanRequired = useChatPlanRequired()
-  const { workersEnabled } = useDeploymentShape()
+  const { workersEnabled, localAgentEnabled } = useDeploymentShape()
   const [pendingMessages, setPendingMessages] = useState<ChatMessage[]>([])
   const [completedTurn, setCompletedTurn] = useState<CompletedTurn | null>(null)
   const completedTurnRef = useRef<CompletedTurn | null>(null)
@@ -3761,22 +3761,22 @@ export function useChat(
 
       let requestChatId =
         queuedSendHandoff?.chatId ?? selectedChatIdRef.current ?? chatIdRef.current
-      const workerId =
-        workersEnabled &&
+      const targetScope =
         workspaceId &&
         !organizationId &&
         !workflowIdRef.current &&
         options.requestMode === 'agent' &&
         apiPathRef.current === MOTHERSHIP_CHAT_API_PATH
-          ? useMothershipExecutionTargetStore.getState().workerIds[
-              `${workspaceId}:${requestChatId ?? pendingChatKeyRef.current}`
-            ]
+          ? `${workspaceId}:${requestChatId ?? pendingChatKeyRef.current}`
           : undefined
-      const workerDirectory = workerId
-        ? useMothershipExecutionTargetStore.getState().workerDirectories[
-            `${workspaceId}:${requestChatId ?? pendingChatKeyRef.current}`
-          ]
-        : undefined
+      const targets = useMothershipExecutionTargetStore.getState()
+      const workerId = workersEnabled && targetScope ? targets.workerIds[targetScope] : undefined
+      const workerDirectory =
+        workerId && targetScope ? targets.workerDirectories[targetScope] : undefined
+      const localModel =
+        targetScope && getDeploymentShape().localAgentEnabled
+          ? targets.localModels[targetScope]
+          : undefined
       // Read before the composer can unmount. Sent only when picked; otherwise the server
       // uses the chat's stored pick or the default.
       const effortStore = useMothershipEffortStore.getState()
@@ -4110,6 +4110,7 @@ export function useChat(
             ...desktopChatCapabilities,
             userTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             ...(effortChoice ? { effort: effortChoice } : {}),
+            ...(localModel ? { localModel } : {}),
             ...(workerId ? { workerId } : {}),
             ...(workerDirectory ? { workerDirectory } : {}),
           }),
@@ -5668,7 +5669,10 @@ export function useChat(
         : null),
     resolvedChatId,
     executionTargetScope:
-      workersEnabled && workspaceId && !options?.workflowId && requestModeRef.current === 'agent'
+      (workersEnabled || localAgentEnabled) &&
+      workspaceId &&
+      !options?.workflowId &&
+      requestModeRef.current === 'agent'
         ? `${workspaceId}:${chatKey}`
         : undefined,
     desktopScopeId,

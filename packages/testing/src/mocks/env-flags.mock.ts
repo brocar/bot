@@ -5,9 +5,9 @@ import { vi } from 'vitest'
  * Mutable value-export state for the shared `@/lib/core/config/env-flags` mock.
  * Defaults mirror the real module evaluated under the vitest environment
  * (NODE_ENV=test, no feature env vars set): `registrationMode` is `open`, and
- * only `isTest`, `isChatEnabled`, `isInboxDeploymentEntitled`, `isInboxConfigured`,
- * `isInboxEnabled`, and `isSessionPoliciesEnabled` are true. The departures: the real
- * `isChatEnabled` needs `COPILOT_API_KEY` off Sim Cloud, and the real
+ * only `isTest`, `isChatEnabled`, `isCopilotEnabled`, `isInboxDeploymentEntitled`,
+ * `isInboxConfigured`, `isInboxEnabled`, and `isSessionPoliciesEnabled` are true.
+ * Off Sim Cloud, upstream Chat and Copilot need `COPILOT_API_KEY`, and the real
  * `isInboxConfigured` (and so `isInboxEnabled`) needs `COPILOT_API_KEY` and
  * `AGENTMAIL_API_KEY`, which the mock treats as set so chat and inbox tests need
  * not configure them. The
@@ -20,6 +20,9 @@ interface EnvFlagsMockState {
   isTest: boolean
   isHosted: boolean
   isChatEnabled: boolean
+  isCopilotEnabled: boolean
+  isLocalAgentEnabled: boolean
+  localAgentModel?: string
   isWorkersEnabled: boolean
   isStatusNoticePreviewEnabled: boolean
   isCopilotToolPermissionsEnabled: boolean
@@ -76,6 +79,9 @@ const defaultEnvFlagsState: EnvFlagsMockState = {
   isTest: true,
   isHosted: false,
   isChatEnabled: true,
+  isCopilotEnabled: true,
+  isLocalAgentEnabled: false,
+  localAgentModel: undefined,
   isWorkersEnabled: false,
   isStatusNoticePreviewEnabled: false,
   isCopilotToolPermissionsEnabled: false,

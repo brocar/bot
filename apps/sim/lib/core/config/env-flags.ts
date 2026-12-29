@@ -74,24 +74,44 @@ const forceHosted = !isProd && isTruthyEnv(getEnv('NEXT_PUBLIC_FORCE_HOSTED'))
 
 export const isHosted = forceHosted || isSimHostedHostname(appHostname)
 
+/** Server-only opt-in for standalone workspace Chat. Sim Cloud always uses Mothership. */
+export const isLocalAgentEnabled =
+  typeof window === 'undefined' &&
+  !isHosted &&
+  !env.COPILOT_API_KEY &&
+  env.SIM_AGENT_BACKEND === 'local'
+
+const configuredLocalModel = isLocalAgentEnabled
+  ? env.SIM_LOCAL_AGENT_MODEL?.trim() ||
+    (env.DEFAULT_MODEL?.trim().startsWith('omniroute/') ? env.DEFAULT_MODEL.trim() : undefined)
+  : undefined
+
+/** Canonical model ID shared by the local Chat composer and inference. */
+export const localAgentModel = configuredLocalModel
+  ? `omniroute/${configuredLocalModel.replace(/^omniroute\//i, '')}`
+  : undefined
+
+const hasMothership = typeof window === 'undefined' && (isHosted || Boolean(env.COPILOT_API_KEY))
+
 /**
- * Are the Chat module's surfaces shown. On Sim Cloud always; on a self-hosted deployment only once
- * `COPILOT_API_KEY` connects it to a Mothership, so an install without one shows no Chat surfaces
- * that reject every message. `NEXT_PUBLIC_CHAT_DISABLED` hides Chat everywhere.
- *
- * This governs presentation only; the paths that call the Mothership (the Sim Chat block,
- * prompt-job claims, inbox execution) check `COPILOT_API_KEY` themselves. The key never reaches
- * the browser, which reads the server's answer from the deployment-shape projection. A document
- * without one (a bare 404 or `global-error` shell) shows Chat only on a Sim Cloud hostname.
- *
- * Read at module scope or inline during render only. Resolving it through
- * `useState`/`useEffect` would render chat surfaces before removing them.
+ * Standalone workspace Chat can use either backend. The browser reads the server's decision,
+ * never the key. Without a projection (a bare 404 or error shell), only Sim Cloud shows Chat.
  */
 export const isChatEnabled =
   !isTruthyEnv(getEnv('NEXT_PUBLIC_CHAT_DISABLED')) &&
   (typeof window === 'undefined'
-    ? isHosted || Boolean(env.COPILOT_API_KEY)
+    ? hasMothership || isLocalAgentEnabled
     : (readProjectedBoolean('chatEnabled') ?? isSimHostedHostname(window.location.hostname)))
+
+/**
+ * Surfaces that require Mothership, including the workflow panel. The Sim Chat block, prompt
+ * jobs and Inbox still check their own credentials independently of these presentation flags.
+ */
+export const isCopilotEnabled =
+  isChatEnabled &&
+  (typeof window === 'undefined'
+    ? hasMothership
+    : (readProjectedBoolean('copilotEnabled') ?? isChatEnabled))
 
 /**
  * Forces the sidebar service-status notice into its critical preview state.

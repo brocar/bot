@@ -40,7 +40,7 @@ export function ExtensionWorkspace({ workspaceId }: ExtensionWorkspaceProps) {
       </main>
     )
   }
-  if (data.deployment?.chatEnabled === false) {
+  if ((data.deployment?.copilotEnabled ?? data.deployment?.chatEnabled) === false) {
     return (
       <main className='flex h-dvh items-center justify-center bg-[var(--bg)] p-6 text-small text-[var(--text-muted)]'>
         Chat is not enabled.

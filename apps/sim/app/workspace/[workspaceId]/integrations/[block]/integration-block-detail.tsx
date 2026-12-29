@@ -171,7 +171,7 @@ function IntegrationBlockDetailContent({ integration, workspaceId }: Integration
     isLoading: permissionConfigLoading,
   } = usePermissionConfig()
   const canConnectPersonal = isCapabilityAllowed('credentials.personal')
-  const { chatEnabled } = useDeploymentShape()
+  const { chatEnabled, copilotEnabled = chatEnabled } = useDeploymentShape()
   const availability = integrationAvailability.get(integration.type.toLowerCase())
   const oauthAvailable =
     canConnectPersonal &&
@@ -323,7 +323,7 @@ function IntegrationBlockDetailContent({ integration, workspaceId }: Integration
             </Chip>
           ) : oauthService ? (
             <Chip disabled>Unavailable</Chip>
-          ) : chatEnabled ? (
+          ) : copilotEnabled ? (
             <Chip variant='primary' leftIcon={Plus} onClick={handleAddInChat}>
               Add to Sim
             </Chip>
@@ -414,7 +414,7 @@ function IntegrationBlockDetailContent({ integration, workspaceId }: Integration
 
           {/* Every template hands its prompt to Chat, so the section has no
               destination without it. */}
-          {chatEnabled && matchingTemplates.length > 0 && (
+          {copilotEnabled && matchingTemplates.length > 0 && (
             <TemplatesSection
               integration={integration}
               templates={matchingTemplates}

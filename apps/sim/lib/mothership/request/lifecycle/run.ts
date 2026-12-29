@@ -17,7 +17,11 @@ import { payerHasChatAccess } from '@/lib/billing/core/chat-access'
 import { closeSearchAnswer, linkSearchAnswerCost } from '@/lib/billing/search-requests/record'
 import { usageUpgradeMessage } from '@/lib/billing/usage-upgrade'
 import { env } from '@/lib/core/config/env'
-import { isCopilotToolPermissionsEnabled, isHosted } from '@/lib/core/config/env-flags'
+import {
+  isCopilotToolPermissionsEnabled,
+  isHosted,
+  isLocalAgentEnabled,
+} from '@/lib/core/config/env-flags'
 import { withFileOwnerContext } from '@/lib/mothership/application/file-owner-context'
 import { SIM_TOOL_EXECUTION_LEASE_SECONDS } from '@/lib/mothership/async-runs/execution-lease'
 import type { AsyncCompletionSignal } from '@/lib/mothership/async-runs/lifecycle'
@@ -865,7 +869,22 @@ async function runCheckpointLoop(
   let payload: Record<string, unknown> = initialPayload
   let retry: StreamRetryWindow | undefined
   const callerOnEvent = options.onEvent
-  const mothershipBaseURL = await getMothershipBaseURL({ userId: options.userId })
+  const local =
+    isLocalAgentEnabled &&
+    initialRoute === '/api/mothership' &&
+    (options.interactive || options.recovery?.kind === 'interactive_stream') &&
+    options.workspaceId &&
+    !options.workflowId
+  if (local && options.recovery)
+    throw new Error('An interrupted local Chat turn cannot be replayed. Please retry.')
+  const turn = local
+    ? await (
+        await import('@/lib/mothership/local')
+      ).createLocalTurn(initialPayload, context, execContext)
+    : undefined
+  const mothershipBaseURL = turn
+    ? undefined
+    : await getMothershipBaseURL({ userId: options.userId })
   execContext.mothershipBaseURL = mothershipBaseURL
   if (initialRoute === '/api/mothership' || initialRoute === '/api/copilot') {
     payload = { ...payload, simConnection: getSimConnection() }
@@ -914,7 +933,8 @@ async function runCheckpointLoop(
     payload = { ...payload, organizationId: lifecycleOrganizationId, chatId: execContext.chatId }
   }
 
-  payload = await withFileOwnerContext(payload, execContext, mothershipBaseURL, initialRoute)
+  if (mothershipBaseURL)
+    payload = await withFileOwnerContext(payload, execContext, mothershipBaseURL, initialRoute)
 
   for (;;) {
     await options.assertControllerOwnership?.()
@@ -982,30 +1002,33 @@ async function runCheckpointLoop(
     const errorsBeforeAttempt = context.errors.length
 
     try {
-      await runStreamLoop(
-        `${mothershipBaseURL}${route}`,
-        {
-          method: 'POST',
-          headers: mothershipRequestHeaders(hostedBillingRequest, mothershipRequestId),
-          body: JSON.stringify({
-            ...payload,
-            ...(route === '/api/mothership' ||
-            route === '/api/copilot' ||
-            route === '/api/mothership/execute' ||
-            isResume
-              ? ({
-                  receivedTextChars: context.accumulatedContent.length,
-                  receivedActivity: context.receivedActivity,
-                } satisfies StreamResponseReceipt)
-              : {}),
-          }),
-        },
-        context,
-        execContext,
-        { ...loopOptions, timeout: retry.remainingMs() }
-      )
+      if (turn) await turn.run(loopOptions)
+      else
+        await runStreamLoop(
+          `${mothershipBaseURL}${route}`,
+          {
+            method: 'POST',
+            headers: mothershipRequestHeaders(hostedBillingRequest, mothershipRequestId),
+            body: JSON.stringify({
+              ...payload,
+              ...(route === '/api/mothership' ||
+              route === '/api/copilot' ||
+              route === '/api/mothership/execute' ||
+              isResume
+                ? ({
+                    receivedTextChars: context.accumulatedContent.length,
+                    receivedActivity: context.receivedActivity,
+                  } satisfies StreamResponseReceipt)
+                : {}),
+            }),
+          },
+          context,
+          execContext,
+          { ...loopOptions, timeout: retry.remainingMs() }
+        )
       retry = undefined
     } catch (streamError) {
+      if (turn) throw streamError
       const backoff = retry?.nextDelay(streamError, options.abortSignal) ?? null
       if (backoff !== null) {
         /** A recovered connection must not finalize with an earlier transport failure. */
@@ -1255,6 +1278,7 @@ async function runCheckpointLoop(
     })
 
     context.awaitingAsyncContinuation = undefined
+    turn?.resume(results)
     route = '/api/tools/resume'
     payload = {
       streamId: context.messageId,

@@ -14,7 +14,8 @@ import {
   resolveOrganizationBillingAttribution,
 } from '@/lib/billing/core/attribution'
 import { payerHasChatAccess } from '@/lib/billing/core/chat-access'
-import { isHosted } from '@/lib/core/config/env-flags'
+import { isHosted, isLocalAgentEnabled } from '@/lib/core/config/env-flags'
+import { redactSensitiveValues } from '@/lib/core/security/redaction'
 import { createRunSegment, recordRunBillingAdmission } from '@/lib/mothership/async-runs/repository'
 import { publishChatStatusChanged } from '@/lib/mothership/chat-status'
 import { buildChatTitleContext } from '@/lib/mothership/chat/title-context'
@@ -742,6 +743,8 @@ export async function requestChatTitle(params: {
     otelContext,
     signal,
   } = params
+  if (isLocalAgentEnabled && workspaceId)
+    return redactSensitiveValues(message).trim().replace(/\s+/g, ' ').slice(0, 72) || null
   if (!message || !model) return null
 
   const headers = mothershipRequestHeaders()

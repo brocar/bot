@@ -9,7 +9,7 @@ import { BrowserTelemetry } from '@/app/_shell/providers/browser-telemetry'
 import { PostHogProvider } from '@/app/_shell/providers/posthog-provider'
 import '@/app/_styles/globals.css'
 import {
-  isChatEnabled,
+  isCopilotEnabled,
   isHosted,
   isReactGrabEnabled,
   isReactScanEnabled,
@@ -303,7 +303,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     // A session that used the Chat tab before it was turned off still
                     // has 'copilot' persisted; without this the CSS hides every tab
                     // body and the panel paints empty.
-                    if (activeTab === 'copilot' && !${isChatEnabled}) {
+                    if (activeTab === 'copilot' && !${isCopilotEnabled}) {
                       activeTab = 'toolbar';
                     }
                     if (activeTab) {

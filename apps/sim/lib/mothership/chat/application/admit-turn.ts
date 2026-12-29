@@ -47,6 +47,8 @@ interface AdmitTurnInput {
   notifyWorkspaceStatus: boolean
   /** The effort this send picked, kept as the chat's choice for later turns. */
   effortChoice?: MothershipEffort
+  /** Record the resolved local model on the chat and both sides of this turn. */
+  localModel?: string
   /** The composer's desktop, offered for its background executor to run this turn's desktop tools. */
   desktopDeviceId?: string
 }
@@ -82,7 +84,8 @@ export async function moveChatToTurn(
   tx: DbTransaction,
   chat: TurnChat,
   turn: { messageId: string; mode?: string },
-  effortChoice?: MothershipEffort
+  effortChoice?: MothershipEffort,
+  localModel?: string
 ): Promise<{ model: string | null }> {
   const turnConfig = sql`COALESCE(${copilotChats.config}, '{}'::jsonb) || jsonb_build_object('conversationMode', ${turn.mode ?? 'agent'}::text)`
   /** The admission already holds the account; the update below checks these are the chat's owners. */
@@ -94,6 +97,7 @@ export async function moveChatToTurn(
     .update(copilotChats)
     .set({
       conversationId: turn.messageId,
+      ...(localModel ? { model: localModel } : {}),
       updatedAt: new Date(),
       config: effortChoice ? withChatEffortChoice(turnConfig, effortChoice) : turnConfig,
     })
@@ -162,7 +166,7 @@ export const admitChatTurn = defineAuthorizedChatUseCase({
     await assertChatStreamLease(input.lease)
     const desktopDeviceId = await turnDesktopDevice(principal, workspaceId, input.desktopDeviceId)
     const run = await withRunAdmissionLock(userId, request.messageId, async (tx) => {
-      const chat = await moveChatToTurn(tx, context, request, input.effortChoice)
+      const chat = await moveChatToTurn(tx, context, request, input.effortChoice, input.localModel)
       await appendCopilotChatMessages(
         chatId,
         [buildPersistedUserMessage(input.message)],

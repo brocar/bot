@@ -34,7 +34,7 @@ export function OrganizationProvider({
     context.mothershipAvailable || context.searchAccess.memberScoped
       ? { organizationId: context.organization.id }
       : undefined,
-    connect && context.deployment.chatEnabled
+    connect && (context.deployment.copilotEnabled ?? context.deployment.chatEnabled)
   )
   return (
     <OrganizationContextValue.Provider value={context}>

@@ -7,6 +7,7 @@ export interface MockDeploymentShape {
   hosted: boolean
   billingEnabled: boolean
   chatEnabled: boolean
+  copilotEnabled?: boolean
   azureConfigured: boolean
   cohereConfigured: boolean
   registrationMode?: RegistrationMode

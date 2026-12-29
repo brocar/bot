@@ -1,6 +1,7 @@
 import type { Context } from '@opentelemetry/api'
 import { sleep } from '@sim/utils/helpers'
 import { toRecordOrNull } from '@sim/utils/object'
+import { isLocalAgentEnabled } from '@/lib/core/config/env-flags'
 import { AbortRequest, type AbortResponse } from '@/lib/mothership/generated/protocol'
 import { TraceAttr } from '@/lib/mothership/observability/trace-attributes'
 import { mothershipRequestHeaders } from '@/lib/mothership/request/headers'
@@ -27,6 +28,8 @@ export async function requestExplicitStreamAbort(params: {
     otelContext,
   } = params
 
+  // Local inference shares the stream controller. Stop still waits for it and its tools.
+  if (isLocalAgentEnabled && !params.mothershipBaseURL) return { settled: true }
   const headers = mothershipRequestHeaders()
 
   const controller = new AbortController()

@@ -314,9 +314,10 @@ const notifyBlockError = ({
     if (lastShownAt !== undefined && now - lastShownAt < NOTIFY_DEDUP_WINDOW_MS) return
     recentErrorNotifications.set(dedupKey, now)
 
+    const { chatEnabled, copilotEnabled = chatEnabled } = getDeploymentShape()
     toast.error(displayName, {
       description: errorMessage,
-      action: getDeploymentShape().chatEnabled
+      action: copilotEnabled
         ? {
             label: 'Fix in Chat',
             onClick: () => sendMothershipMessage({ content: copilotMessage }),

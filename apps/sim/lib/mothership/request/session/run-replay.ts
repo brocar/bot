@@ -2,6 +2,7 @@ import { createLogger } from '@sim/logger'
 import { getErrorMessage } from '@sim/utils/errors'
 import { sleep } from '@sim/utils/helpers'
 import { isRecordLike, toRecord } from '@sim/utils/object'
+import { isLocalAgentEnabled } from '@/lib/core/config/env-flags'
 import { WORKER_STREAM_IDLE_TIMEOUT_MS } from '@/lib/mothership/constants'
 import {
   MothershipStreamV1EventType,
@@ -55,6 +56,7 @@ export async function openRunReplay(params: {
   userId: string
   signal: AbortSignal
 }): Promise<ReadableStream<Uint8Array> | null> {
+  if (isLocalAgentEnabled) return null
   const { streamId, chatId, userId, signal } = params
   const baseUrl = await getMothershipBaseURL({ userId })
   const unanswered = new AbortController()

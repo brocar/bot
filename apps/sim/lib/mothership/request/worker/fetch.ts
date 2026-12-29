@@ -1,4 +1,5 @@
 import { type Context, context, SpanStatusCode, trace } from '@opentelemetry/api'
+import { isLocalAgentEnabled } from '@/lib/core/config/env-flags'
 import { CopilotLeg } from '@/lib/mothership/observability/trace-attribute-values'
 import { TraceAttr } from '@/lib/mothership/observability/trace-attributes'
 import { isActionableErrorStatus, markSpanForError } from '@/lib/mothership/request/otel'
@@ -39,6 +40,9 @@ export async function fetchWorker(
     ...init
   } = options
 
+  if (isLocalAgentEnabled) {
+    throw new Error('This feature requires a configured Mothership service')
+  }
   const parsed = safeParseUrl(url)
   const pathname = parsed?.pathname ?? url
   const method = (init.method ?? 'GET').toUpperCase()

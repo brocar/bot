@@ -27,7 +27,7 @@ interface ShowcaseWithExploreProps {
 export function ShowcaseWithExplore({ prompt }: ShowcaseWithExploreProps) {
   const params = useParams()
   const router = useRouter()
-  const { chatEnabled } = useDeploymentShape()
+  const { chatEnabled, copilotEnabled = chatEnabled } = useDeploymentShape()
   const workspaceId = (params?.workspaceId as string) || ''
   const { getAccess } = useIntegrationAccess(workspaceId)
 
@@ -36,7 +36,7 @@ export function ShowcaseWithExplore({ prompt }: ShowcaseWithExploreProps) {
       <IntegrationsShowcase
         isTileVisible={(blockType) => isIntegrationUsable(getAccess(blockType))}
       />
-      {chatEnabled && (
+      {copilotEnabled && (
         <Chip
           active
           rightIcon={ArrowRight}
