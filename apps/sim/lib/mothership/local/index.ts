@@ -1,10 +1,13 @@
 import { generateId } from '@sim/utils/id'
-import { truncate } from '@sim/utils/string'
+import { truncateAtCodePoint } from '@sim/utils/string'
 import { z } from 'zod'
 import { localChatModelSchema } from '@/lib/api/contracts/mothership-chats'
 import { isMothershipSandboxEnabled } from '@/lib/core/config/env-flags'
-import { localHistory } from '@/lib/mothership/local/history'
+import { localResourceEvents } from '@/lib/mothership/local/effects'
+import { compactLocalContext, localHistory } from '@/lib/mothership/local/history'
 import { inferLocalTurn } from '@/lib/mothership/local/inference'
+import { recoverLocalTurn } from '@/lib/mothership/local/recovery'
+import { addLocalResourceContext } from '@/lib/mothership/local/resources'
 import { localToolInstructions, localTools, translateLocalTool } from '@/lib/mothership/local/tools'
 import {
   applyStreamEvent,
@@ -25,7 +28,8 @@ const MAX_RESULT_CHARS = 32_000
 export async function createLocalTurn(
   payload: Record<string, unknown>,
   context: StreamingContext,
-  execution: ExecutionContext
+  execution: ExecutionContext,
+  recoveryEvents?: readonly StreamEvent[]
 ) {
   const { workspaceId, userId, chatId, requestMode } = execution
   if (
@@ -46,6 +50,7 @@ export async function createLocalTurn(
     messageId: context.messageId,
     message: payload.message,
   })
+  addLocalResourceContext(messages, payload.context)
   const planning = requestMode === 'plan'
   const instructions =
     execution.workerId || isMothershipSandboxEnabled
@@ -58,14 +63,24 @@ export async function createLocalTurn(
   const effort = payload.effort
   let inputTokens = 0
   let outputTokens = 0
-  let calls = 0
+  let calls = recoveryEvents ? await recoverLocalTurn(recoveryEvents, context, messages) : 0
+  const recovering = Boolean(recoveryEvents && calls > 0)
+  if (recovering) {
+    messages.push({
+      role: 'system',
+      content:
+        'This turn was interrupted. Report confirmed results and identify any unfinished steps. Do not retry actions.',
+    })
+  }
+  const effects: StreamEvent[] = []
   function resume(results: { callId: string; data: unknown; success: boolean }[]) {
+    effects.push(...localResourceEvents(results, context))
     for (const result of results) {
       const content = JSON.stringify({ success: result.success, output: result.data })
       messages.push({
         role: 'tool',
         tool_call_id: result.callId,
-        content: truncate(content, MAX_RESULT_CHARS, '\n[truncated]'),
+        content: truncateAtCodePoint(content, MAX_RESULT_CHARS, '\n[truncated]'),
       })
     }
   }
@@ -80,12 +95,19 @@ export async function createLocalTurn(
         await options.onEvent?.(event)
         await applyStreamEvent(event, context, execution, options)
       }
+      for (const event of effects.splice(0)) {
+        options.abortSignal?.throwIfAborted()
+        await options.assertControllerOwnership?.()
+        await applyStreamEvent(event, context, execution, options)
+        await options.onEvent?.(event)
+      }
+      compactLocalContext(messages)
       const response = await inferLocalTurn({
         workspaceId,
         localModel,
         messages,
         maxCalls: MAX_TOOL_CALLS,
-        tools: planning || calls >= MAX_TOOL_CALLS ? [] : localTools,
+        tools: planning || recovering || calls >= MAX_TOOL_CALLS ? [] : localTools,
         effort:
           effort === 'low' || effort === 'medium' || effort === 'high' || effort === 'xhigh'
             ? effort
@@ -116,7 +138,13 @@ export async function createLocalTurn(
         })
         return
       }
-      if (planning || calls >= MAX_TOOL_CALLS || !context.executionId || !context.runId)
+      if (
+        planning ||
+        recovering ||
+        calls >= MAX_TOOL_CALLS ||
+        !context.executionId ||
+        !context.runId
+      )
         throw new Error('Local Chat cannot dispatch further tools for this turn')
       const tools = response.toolCalls.map((call) => ({
         id: generateId(),
@@ -158,7 +186,9 @@ export async function createLocalTurn(
               : error instanceof SyntaxError
                 ? 'Expected JSON arguments'
                 : 'Unsupported tool or arguments. Check available tools and use --help for CLI syntax.'
-          resume([{ callId: id, success: false, data: { error: truncate(detail, 1024) } }])
+          resume([
+            { callId: id, success: false, data: { error: truncateAtCodePoint(detail, 1024) } },
+          ])
           continue
         }
         if ('content' in tool) {

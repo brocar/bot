@@ -1,5 +1,6 @@
 import { workerDirectoryNameSchema } from '@sim/worker-protocol'
 import { z } from 'zod'
+import { localChatModelSchema } from '@/lib/api/contracts/mothership-chats'
 import { hasCopilotResourceAdmission } from '@/lib/mothership/auth/application-delegation'
 import { COPILOT_REQUEST_MODES } from '@/lib/mothership/constants'
 import { ChatPayloadSchema } from '@/lib/mothership/generated/protocol'
@@ -51,6 +52,7 @@ const PersistedStreamRecoveryConfigSchema = z
     kind: z.enum(DURABLE_STREAM_KINDS),
     resourceAuthoringVersion: z.literal(RESOURCE_AUTHORING_VERSION).optional(),
     billingAdmission: BillingAdmissionSchema.optional(),
+    localModel: localChatModelSchema,
     workerId: z.string().uuid().optional(),
     workerDirectory: workerDirectoryNameSchema.optional(),
     request: DurableChatRequestSchema,
@@ -73,6 +75,17 @@ const PersistedStreamRecoveryConfigSchema = z
     {
       message: 'Recovery mode must match the admitted request',
     }
+  )
+  .refine(
+    (config) =>
+      !config.localModel ||
+      (config.kind === 'interactive_stream' &&
+        config.goRoute === '/api/mothership' &&
+        !!config.request.workspaceId &&
+        !config.request.organizationId &&
+        !config.request.workflowId &&
+        (config.request.mode === 'agent' || config.request.mode === 'plan')),
+    { message: 'Local recovery requires a standalone workspace turn', path: ['localModel'] }
   )
   .refine(
     (config) =>
@@ -134,6 +147,7 @@ export async function streamRecoveryConfig(
     clientToolPickupExpected: options.clientToolPickupExpected ?? true,
     userTimezone: options.executionContext?.userTimezone,
     requestMode: options.executionContext?.requestMode,
+    localModel: options.recovery?.localModel,
     workerId: options.executionContext?.workerId ?? options.recovery?.workerId,
     workerDirectory: options.executionContext?.workerDirectory ?? options.recovery?.workerDirectory,
     ...(resourceAuthoringVersion ? { resourceAuthoringVersion } : {}),

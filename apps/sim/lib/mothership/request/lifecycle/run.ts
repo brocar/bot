@@ -1,6 +1,6 @@
 import type { Context } from '@opentelemetry/api'
 import { createLogger } from '@sim/logger'
-import type { PermissionType } from '@sim/platform-authz/workspace'
+import { permissionSatisfies, type PermissionType } from '@sim/platform-authz/workspace'
 import { getErrorMessage, toError } from '@sim/utils/errors'
 import { interruptibleSleep } from '@sim/utils/helpers'
 import { generateId } from '@sim/utils/id'
@@ -314,6 +314,7 @@ export interface CopilotLifecycleOptions extends OrchestratorOptions {
     billingAdmission?: { billingRequestId: string; serializedAttribution: string }
     streamId: string
     events: readonly StreamEvent[]
+    localModel?: string
     workerId?: string
     workerDirectory?: string
     userTimezone?: string
@@ -875,12 +876,32 @@ async function runCheckpointLoop(
     (options.interactive || options.recovery?.kind === 'interactive_stream') &&
     options.workspaceId &&
     !options.workflowId
-  if (local && options.recovery)
-    throw new Error('An interrupted local Chat turn cannot be replayed. Please retry.')
+  if (options.recovery && Boolean(local) !== Boolean(options.recovery.localModel)) {
+    throw new Error('The saved Chat backend is unavailable for recovery')
+  }
+  if (options.recovery?.localModel && options.workspaceId) {
+    const { localModel, workerId, workerDirectory } = options.recovery
+    const { assertPermissionsAllowed } = await import('@/lib/permission-groups/permission-check')
+    await assertPermissionsAllowed({
+      userId: options.userId,
+      workspaceId: options.workspaceId,
+      model: localModel,
+      grants: true,
+      signal: options.abortSignal,
+    })
+    if (workerId) {
+      if (!permissionSatisfies(options.userPermission, 'write')) {
+        throw new Error('Worker recovery requires workspace write access')
+      }
+      const { assertWorkerAvailable } = await import('@/lib/workers/application/target')
+      await assertWorkerAvailable({ workspaceId: options.workspaceId, workerId, workerDirectory })
+    }
+    payload = { ...payload, localModel, model: localModel }
+  }
   const turn = local
     ? await (
         await import('@/lib/mothership/local')
-      ).createLocalTurn(initialPayload, context, execContext)
+      ).createLocalTurn(payload, context, execContext, options.recovery?.events)
     : undefined
   const mothershipBaseURL = turn
     ? undefined

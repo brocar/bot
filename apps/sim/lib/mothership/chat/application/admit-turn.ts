@@ -142,7 +142,10 @@ export const admitChatTurn = defineAuthorizedChatUseCase({
   authorizationOptions: {},
   async execute({ principal, context, input }) {
     const { userId, workspaceId, organizationId, chatId } = context
-    const recovery = persistedStreamRecoveryConfig(input.recovery)
+    const recovery = persistedStreamRecoveryConfig({
+      ...input.recovery,
+      localModel: input.localModel,
+    })
     const request = recovery.request
     if (
       request.userId !== userId ||

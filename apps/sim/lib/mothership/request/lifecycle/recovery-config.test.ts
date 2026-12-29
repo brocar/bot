@@ -60,6 +60,32 @@ describe('durable recovery admission contract', () => {
     expect(parsed.request).not.toHaveProperty('integrationTools')
     expect(parsed.request).not.toHaveProperty('mothershipTools')
   })
+  it('keeps the original local model and worker scope outside the worker wire request', async () => {
+    const request = { ...workspaceRequest, mode: 'agent' as const }
+    const local = {
+      localModel: 'omniroute/example',
+      workerId: '44444444-4444-4444-8444-444444444444',
+      workerDirectory: 'project',
+    }
+    const admitted = persistedStreamRecoveryConfig({
+      kind: 'interactive_stream',
+      workerRoute: '/api/mothership',
+      clientToolPickupExpected: false,
+      request,
+      ...local,
+    })
+    const restored = StreamRecoveryConfigSchema.parse(admitted)
+    const takeover = await streamRecoveryConfig(
+      {
+        userId: identity.userId,
+        workerRoute: restored.workerRoute,
+        recovery: { ...restored, streamId: identity.messageId, events: [] },
+      },
+      restored.request
+    )
+    expect(takeover).toMatchObject(local)
+    expect(takeover?.request).not.toHaveProperty('localModel')
+  })
   it.each(['integrationTools', 'mothershipTools'])(
     'rejects %s schemas at the durable request boundary',
     (field) => {

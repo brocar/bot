@@ -75,6 +75,7 @@ import {
   type ModelSelection,
   PROTOCOL_VERSION,
 } from '@/lib/mothership/generated/protocol'
+import { localResourceAttachments } from '@/lib/mothership/local/resources'
 import { PLAN_MODEL_SELECTION, resolveMothershipEffort } from '@/lib/mothership/model-options'
 import { CopilotTransport } from '@/lib/mothership/observability/trace-attribute-values'
 import { TraceAttr } from '@/lib/mothership/observability/trace-attributes'
@@ -851,15 +852,22 @@ export async function handleUnifiedChatPost(req: NextRequest) {
     ) {
       return createBadRequestResponse('Model selection requires a local workspace agent chat.')
     }
-    if (
-      isLocalAgentEnabled &&
-      !body.workflowId &&
-      !body.organizationId &&
-      (body.fileAttachments?.length || body.resourceAttachments?.length || body.contexts?.length)
-    ) {
-      return createBadRequestResponse(
-        'Local Chat supports text only. Remove attached files and resources before sending.'
-      )
+    if (isLocalAgentEnabled && !body.workflowId && !body.organizationId) {
+      if (body.fileAttachments?.length || body.contexts?.length) {
+        return createBadRequestResponse('Local Chat does not support uploads or mentions.')
+      }
+      if (body.resourceAttachments?.length) {
+        const tabs =
+          body.workspaceId && !body.workflowName && (body.mode === 'agent' || body.mode === 'plan')
+            ? localResourceAttachments(body.resourceAttachments, body.workspaceId)
+            : null
+        if (!tabs) {
+          return createBadRequestResponse(
+            'Local Chat cannot use these tabs. Close unsupported tabs and try again.'
+          )
+        }
+        body.resourceAttachments = tabs
+      }
     }
     if (body.workerId && body.workspaceId) {
       try {
@@ -1465,7 +1473,7 @@ export async function handleUnifiedChatPost(req: NextRequest) {
         })
       }
       const stream = createSSEStream({
-        // Local choices are not part of the hosted worker protocol or replayable recovery intent.
+        // Admission stores the local model separately from the hosted worker protocol.
         requestPayload: effectiveLocalModel
           ? { ...requestPayload, localModel: effectiveLocalModel, model: effectiveLocalModel }
           : requestPayload,

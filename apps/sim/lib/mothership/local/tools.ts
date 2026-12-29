@@ -34,7 +34,7 @@ export const localTools = [
 
 /** Guidance for the local Chat system prompt. */
 export const localToolInstructions = `${skillInstructions}
-Use sim_cli with an argument array, for example {"args":["workflows","list"]}. Use cli search and --help to discover commands for blocks, files, knowledge, logs, tables, tools and workflows. Only make changes requested by the user. Prefer workspace tools over code. Never bypass approvals or restrictions using code. If a call fails, correct the arguments or explain the blocker. Verify writes before reporting success.
+Use sim_cli with an argument array, for example {"args":["workflows","list"]}. Use targeted --help for unfamiliar commands instead of exploring the whole CLI. Table names must match [A-Za-z_][A-Za-z0-9_]*. For a small CSV workspace export, read the rows and use files create --name <name.csv> --content-type text/csv --content <csv>; binary export downloads are unavailable. Ingest with knowledge from-workspace-files create <kbId> --file <fileId>. While indexing, work on independent steps before checking the document status and searching. Only make changes requested by the user. Prefer workspace tools over code. Never bypass approvals or restrictions using code. If a call fails, correct the arguments or explain the blocker. Verify writes before reporting success.
 ${codeInstructions}`
 
 const argumentsSchema = z.record(z.string(), z.unknown())

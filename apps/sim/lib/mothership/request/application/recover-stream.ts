@@ -208,10 +208,22 @@ async function recoverStreamRun(context: StreamRunContext, admission?: AbortSign
      * persist a truncated turn. Without a recovered event, numbering resumes past the
      * stream's counter, which outlives unreadable entries still holding earlier seqs.
      */
-    const ringIntact = startsAtReplayHead(events[0]?.seq)
+    // Unlike the remote worker, a local turn cannot reconstruct missing receipts. Never
+    // mistake an unreadable call or tail for an interruption before the first tool.
+    const latestLocalSeq = config.data.localModel ? await getLatestSeq(run.streamId) : undefined
+    const ringIntact =
+      startsAtReplayHead(events[0]?.seq) &&
+      (latestLocalSeq === undefined ||
+        (latestLocalSeq === events.length &&
+          events.every(
+            (event, index) =>
+              event.seq === index + 1 &&
+              event.stream.streamId === run.streamId &&
+              event.stream.chatId === chatId
+          )))
     const recoveredEvents = ringIntact ? events : []
-    const lastEvent = recoveredEvents.at(-1)
-    const resumeSeq = lastEvent ? lastEvent.seq : ((await getLatestSeq(run.streamId)) ?? 0)
+    const resumeSeq =
+      recoveredEvents.at(-1)?.seq ?? latestLocalSeq ?? (await getLatestSeq(run.streamId)) ?? 0
     /**
      * Claim last: everything before it can fail without touching the run, so a takeover
      * that cannot start neither spends the recovery budget nor refreshes the run, and

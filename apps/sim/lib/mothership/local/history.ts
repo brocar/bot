@@ -1,4 +1,5 @@
 import { isRecordLike } from '@sim/utils/object'
+import { truncateAtCodePoint } from '@sim/utils/string'
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import { redactSensitiveValues } from '@/lib/core/security/redaction'
@@ -7,6 +8,34 @@ import { CREDENTIAL_SUBMISSION_PREFIX } from '@/lib/mothership/chat/credential-s
 import { getAccessibleCopilotChatWithMessages } from '@/lib/mothership/chat/lifecycle'
 
 const MAX_HISTORY_CHARS = 32_000
+const RECENT_TOOL_CHARS = 64_000
+
+/** Keep the prompt and tool/result pairs intact. Only shrink older observations in the
+ * model's working copy, never the events Sim uses for replay, approval or persistence. */
+export function compactLocalContext(messages: ChatCompletionMessageParam[]): void {
+  let remaining = RECENT_TOOL_CHARS
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]
+    if (message.role === 'user') break
+    if (message.role !== 'assistant' && message.role !== 'tool') continue
+    if (typeof message.content === 'string') {
+      const limit = Math.max(remaining, message.role === 'tool' ? 1024 : 512)
+      if (message.content.length > limit) {
+        message.content = truncateAtCodePoint(message.content, limit - 12, '\n[compacted]')
+      }
+      remaining -= message.content.length
+    }
+    if (message.role !== 'assistant') continue
+    for (const call of message.tool_calls ?? []) {
+      if (call.type !== 'function') continue
+      const args = call.function.arguments
+      if (args.length > Math.max(remaining, 512)) {
+        call.function.arguments = JSON.stringify({ compacted: truncateAtCodePoint(args, 220) })
+      }
+      remaining -= call.function.arguments.length
+    }
+  }
+}
 
 function replayText(role: 'user' | 'assistant', content: string): string {
   if (content.trimStart().startsWith(CREDENTIAL_SUBMISSION_PREFIX)) return ''
