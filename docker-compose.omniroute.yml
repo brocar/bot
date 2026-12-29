@@ -1,0 +1,68 @@
+# Opt in with -f docker-compose.local.yml -f docker-compose.omniroute.yml.
+services:
+  simstudio:
+    environment:
+      OMNIROUTE_BASE_URL: http://omniroute:20128/v1
+      OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY:-}
+    networks:
+      - default
+      - omniroute
+
+  omniroute:
+    image: ghcr.io/cheaper-inference/omniroute:3.8.56@sha256:8ec985a2da33731839d8c19810cc19736aee9907ef3869800e167918c090aded
+    restart: unless-stopped
+    stop_grace_period: 40s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      DATA_DIR: /app/data
+      PORT: '20128'
+      HOSTNAME: 0.0.0.0
+      REQUIRE_API_KEY: 'true'
+      REDIS_URL: redis://omniroute-redis:6379
+    volumes:
+      - omniroute_data:/app/data
+    networks:
+      - omniroute
+    depends_on:
+      omniroute-redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:20128/api/health/ping', {signal: AbortSignal.timeout(4000)})
+          .then(r => {if (!r.ok) process.exit(1); return r.json()})
+          .then(b => {if (b.status !== 'ok') process.exit(1)})
+          .catch(() => process.exit(1))
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+
+  omniroute-redis:
+    image: redis:8.8.5-alpine
+    restart: unless-stopped
+    # This cache is separate from Sim's Redis and holds no durable configuration.
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    tmpfs:
+      - /data
+    networks:
+      - omniroute
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+networks:
+  # Unpublished bridge, not internal:true: the gateway needs upstream HTTPS egress.
+  omniroute:
+    driver: bridge
+
+volumes:
+  omniroute_data:

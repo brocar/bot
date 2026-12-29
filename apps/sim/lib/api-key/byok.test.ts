@@ -744,27 +744,27 @@ describe.each([
   })
 })
 
-describe('getApiKeyWithBYOK for LiteLLM', () => {
-  const MODEL = 'litellm/llama-3'
+describe.each(['litellm', 'omniroute'] as const)('getApiKeyWithBYOK for %s', (provider) => {
+  const MODEL = `${provider}/llama-3`
   const endpointEntry = (id: string, baseUrl: string) => ({ ...storedKey(id), baseUrl })
 
   beforeEach(() => {
     resetDbChainMock()
     setEnvFlags({ isHosted: true })
-    setEnv({ LITELLM_API_KEY: 'deployment-key' })
+    setEnv({ LITELLM_API_KEY: 'deployment-key', OMNIROUTE_API_KEY: 'deployment-key' })
     mockDecryptSecret.mockImplementation(async (encrypted: string) => ({
       decrypted: encrypted.replace('encrypted-', 'decrypted-'),
     }))
   })
 
-  afterEach(() => setEnv({ LITELLM_API_KEY: undefined }))
+  afterEach(() => setEnv({ LITELLM_API_KEY: undefined, OMNIROUTE_API_KEY: undefined }))
 
   it("uses the workspace's stored endpoint and key ahead of the deployment env", async () => {
     dbChainMockFns.orderBy.mockResolvedValueOnce([
       endpointEntry('litellm-1', 'https://litellm.example.com'),
     ])
 
-    await expect(getApiKeyWithBYOK('litellm', MODEL, uniqueWorkspaceId())).resolves.toEqual({
+    await expect(getApiKeyWithBYOK(provider, MODEL, uniqueWorkspaceId())).resolves.toEqual({
       apiKey: 'decrypted-litellm-1',
       isBYOK: true,
       source: 'workspace',
@@ -779,15 +779,25 @@ describe('getApiKeyWithBYOK for LiteLLM', () => {
     ])
     mockDecryptSecret.mockResolvedValueOnce({ decrypted: '' })
 
-    const result = await getApiKeyWithBYOK('litellm', MODEL, uniqueWorkspaceId())
+    const result = await getApiKeyWithBYOK(provider, MODEL, uniqueWorkspaceId())
 
     expect(result).toMatchObject({ apiKey: 'empty', baseUrl: 'https://litellm.example.com' })
   })
 
-  it('leaves the deployment key to the provider client when the workspace has no LiteLLM entry', async () => {
+  it.runIf(provider === 'omniroute')(
+    'never pairs a saved key with the deployment when the stored endpoint is blank',
+    async () => {
+      dbChainMockFns.orderBy.mockResolvedValueOnce([endpointEntry('workspace-key', '  ')])
+      await expect(getApiKeyWithBYOK(provider, MODEL, uniqueWorkspaceId())).rejects.toThrow(
+        'Missing BYOK endpoint'
+      )
+    }
+  )
+
+  it('leaves the deployment key to the provider client when there is no entry', async () => {
     dbChainMockFns.orderBy.mockResolvedValue([])
 
-    await expect(getApiKeyWithBYOK('litellm', MODEL, uniqueWorkspaceId())).resolves.toEqual({
+    await expect(getApiKeyWithBYOK(provider, MODEL, uniqueWorkspaceId())).resolves.toEqual({
       apiKey: '',
       isBYOK: false,
       source: 'deployment',

@@ -49,6 +49,7 @@ import {
   SIM_AUTO_MODEL_ID,
   updateLiteLLMModels,
   updateOllamaModels,
+  updateOmniRouteModels,
   updateVLLMModels,
 } from '@/providers/models'
 import {
@@ -143,6 +144,7 @@ const providers: Record<ProviderId, ProviderMetadata> = {
   'ollama-cloud': buildProviderMetadata('ollama-cloud'),
   vllm: buildProviderMetadata('vllm'),
   litellm: buildProviderMetadata('litellm'),
+  omniroute: buildProviderMetadata('omniroute'),
   openai: {
     ...buildProviderMetadata('openai'),
     computerUseModels: ['computer-use-preview'],
@@ -189,6 +191,12 @@ export function updateOllamaProviderModels(models: string[]): void {
 export function updateVLLMProviderModels(models: string[]): void {
   updateVLLMModels(models)
   providers.vllm.models = getProviderModels('vllm')
+}
+
+/** Publishes the discovered OmniRoute models to both catalog and provider metadata. */
+export function updateOmniRouteProviderModels(models: string[]): void {
+  updateOmniRouteModels(models)
+  providers.omniroute.models = getProviderModels('omniroute')
 }
 
 export function updateLiteLLMProviderModels(models: string[]): void {
@@ -240,6 +248,7 @@ export function getBaseModelProviders(): Record<string, ProviderId> {
         providerId !== 'ollama-cloud' &&
         providerId !== 'vllm' &&
         providerId !== 'litellm' &&
+        providerId !== 'omniroute' &&
         providerId !== 'openrouter' &&
         providerId !== 'fireworks' &&
         providerId !== 'together' &&

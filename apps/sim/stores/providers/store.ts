@@ -11,6 +11,7 @@ export const useProvidersStore = create<ProvidersStore>((set, get) => ({
     'ollama-cloud': { models: [], isLoading: false },
     vllm: { models: [], isLoading: false },
     litellm: { models: [], isLoading: false },
+    omniroute: { models: [], isLoading: false },
     openrouter: { models: [], isLoading: false },
     fireworks: { models: [], isLoading: false },
     together: { models: [], isLoading: false },

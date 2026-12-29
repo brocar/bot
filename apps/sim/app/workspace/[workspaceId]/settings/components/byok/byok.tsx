@@ -202,6 +202,14 @@ const PROVIDERS: (BYOKManagerProvider & { id: BYOKProviderId })[] = [
     baseUrlPlaceholder: 'https://litellm.example.com',
   },
   {
+    id: 'omniroute',
+    name: 'OmniRoute',
+    icon: OpenAIIcon,
+    description: 'OpenAI-compatible endpoint',
+    placeholder: 'Enter your API key',
+    baseUrlPlaceholder: 'https://omniroute.example.com',
+  },
+  {
     id: 'kie',
     name: 'Kie',
     icon: KieIcon,
@@ -434,6 +442,7 @@ const PROVIDER_SECTIONS: BYOKProviderSection[] = [
       'ollama-cloud',
       'vercel-ai-gateway',
       'litellm',
+      'omniroute',
       'kie',
       'thinkingmachines',
       'minimax',

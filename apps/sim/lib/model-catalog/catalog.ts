@@ -17,6 +17,7 @@ const PROVIDER_PREFIXES: Record<string, string[]> = {
   groq: ['groq/'],
   kie: ['kie/'],
   openrouter: ['openrouter/'],
+  omniroute: ['omniroute/'],
   vllm: ['vllm/'],
 }
 

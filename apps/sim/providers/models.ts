@@ -1207,6 +1207,20 @@ const PROVIDER_DECLARATIONS: Record<string, ProviderDeclaration> = {
     },
     models: [],
   },
+  omniroute: {
+    id: 'omniroute',
+    name: 'OmniRoute',
+    description: 'OmniRoute gateway with an OpenAI-compatible API',
+    defaultModel: '',
+    modelPatterns: [/^omniroute\//],
+    icon: OpenAIIcon,
+    capabilities: {
+      inputs: ['image'],
+      temperature: { min: 0, max: 2 },
+      toolUsageControl: true,
+    },
+    models: [],
+  },
   litellm: {
     id: 'litellm',
     name: 'LiteLLM',
@@ -6919,6 +6933,7 @@ export const DYNAMIC_MODEL_PROVIDERS = [
   'ollama-cloud',
   'vllm',
   'litellm',
+  'omniroute',
   'openrouter',
   'fireworks',
   'together',
@@ -7132,6 +7147,7 @@ export function getBaseModelProviders(): Record<string, ProviderId> {
           'ollama-cloud',
           'vllm',
           'litellm',
+          'omniroute',
           'openrouter',
           'fireworks',
           'together',
@@ -7336,6 +7352,11 @@ export function updateOllamaModels(models: string[]): void {
 
 export function updateVLLMModels(models: string[]): void {
   PROVIDER_DEFINITIONS.vllm.models = toUnpricedModels(models)
+}
+
+/** Replaces the operator gateway's discovered catalog without assigning upstream prices. */
+export function updateOmniRouteModels(models: string[]): void {
+  PROVIDER_DEFINITIONS.omniroute.models = toUnpricedModels(models)
 }
 
 export function updateLiteLLMModels(models: string[]): void {

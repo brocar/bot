@@ -366,6 +366,7 @@ function buildModelOptions({
   const ollamaCloudModels = providersState.providers['ollama-cloud'].models
   const vllmModels = providersState.providers.vllm.models
   const litellmModels = providersState.providers.litellm.models
+  const omnirouteModels = providersState.providers.omniroute.models
   const openrouterModels = providersState.providers.openrouter.models
   const fireworksModels = providersState.providers.fireworks.models
   const togetherModels = providersState.providers.together.models
@@ -378,6 +379,7 @@ function buildModelOptions({
       ...ollamaCloudModels,
       ...vllmModels,
       ...litellmModels,
+      ...omnirouteModels,
       ...openrouterModels,
       ...fireworksModels,
       ...togetherModels,
@@ -508,7 +510,8 @@ export function shouldRequireApiKeyForModel(model: string): boolean {
   if (
     normalizedModel.startsWith('ollama/') ||
     normalizedModel.startsWith('vllm/') ||
-    normalizedModel.startsWith('litellm/')
+    normalizedModel.startsWith('litellm/') ||
+    normalizedModel.startsWith('omniroute/')
   ) {
     return false
   }
@@ -516,7 +519,12 @@ export function shouldRequireApiKeyForModel(model: string): boolean {
   if (isCustomModelId(normalizedModel)) return true
 
   const storeProvider = getProviderFromStore(normalizedModel)
-  if (storeProvider === 'ollama' || storeProvider === 'vllm' || storeProvider === 'litellm')
+  if (
+    storeProvider === 'ollama' ||
+    storeProvider === 'vllm' ||
+    storeProvider === 'litellm' ||
+    storeProvider === 'omniroute'
+  )
     return false
   if (storeProvider) return true
 

@@ -201,6 +201,16 @@ export const getOllamaProviderModelsContract = defineRouteContract({
   },
 })
 
+export const listOmniRouteModelsContract = defineRouteContract({
+  method: 'GET',
+  path: '/api/providers/omniroute/models',
+  query: z.object({ workspaceId: z.string().min(1).optional() }),
+  response: {
+    mode: 'json',
+    schema: providerModelsResponseSchema,
+  },
+})
+
 export const getVllmProviderModelsContract = defineRouteContract({
   method: 'GET',
   path: '/api/providers/vllm/models',

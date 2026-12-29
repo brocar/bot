@@ -9,8 +9,12 @@ import { validateUrlWithDNS } from '@/lib/core/security/input-validation.server'
  * `validation` error carrying the reason. Run before an entry is stored; every request and model
  * listing validates the stored URL again, since its DNS can change after it is saved.
  */
-export async function assertByokEndpointAllowed(baseUrl: string): Promise<void> {
-  const validation = await validateUrlWithDNS(baseUrl, 'LiteLLM endpoint', 'selfHostedService')
+export async function assertByokEndpointAllowed(
+  baseUrl: string,
+  providerId: string
+): Promise<void> {
+  const label = providerId === 'omniroute' ? 'OmniRoute endpoint' : 'LiteLLM endpoint'
+  const validation = await validateUrlWithDNS(baseUrl, label, 'selfHostedService')
   if (!validation.isValid) throw new OrchestrationError('validation', validation.error)
 }
 

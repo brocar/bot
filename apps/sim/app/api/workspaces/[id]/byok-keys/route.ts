@@ -94,7 +94,7 @@ export const POST = withRouteHandler(
       if (!parsed.success) return parsed.response
       const { providerId, apiKey, keyId, name } = parsed.data.body
       const baseUrl = isByokEndpointProvider(providerId) ? (parsed.data.body.baseUrl ?? null) : null
-      if (baseUrl) await assertByokEndpointAllowed(baseUrl)
+      if (baseUrl) await assertByokEndpointAllowed(baseUrl, providerId)
 
       if (keyId) {
         const [existingKey] = await db

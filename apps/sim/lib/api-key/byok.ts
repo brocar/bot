@@ -41,7 +41,7 @@ export interface BYOKKeyResult {
    */
   scope: BYOKKeyScopeName
   /**
-   * The server stored with the key's entry, for an endpoint provider (`litellm`); null for every
+   * The server stored with an endpoint provider's entry (LiteLLM or OmniRoute); null for every
    * other provider. Untrusted: it must be validated and pinned before any connection.
    */
   baseUrl: string | null
@@ -419,6 +419,10 @@ export async function getApiKeyWithBYOK(
   scope?: BYOKKeyScopeName
   baseUrl?: string | null
 }> {
+  if (provider === 'omniroute' && userProvidedKey) {
+    throw new Error('OmniRoute does not accept request endpoint or API key overrides')
+  }
+
   if (provider === 'ollama') {
     return { apiKey: 'empty', isBYOK: false, source: 'deployment' }
   }
@@ -426,7 +430,7 @@ export async function getApiKeyWithBYOK(
   const callerOrDeployment: ProviderKeySource = userProvidedKey ? 'caller' : 'deployment'
 
   /**
-   * The self-hosted providers' deployment keys (`VLLM_API_KEY`, `LITELLM_API_KEY`) are never
+   * The self-hosted providers' deployment keys are never
    * resolved here: only the provider client knows whether the request goes to the deployment's
    * own base URL, and it adds the key for that URL alone. An empty key means "none from the caller".
    */
@@ -434,14 +438,15 @@ export async function getApiKeyWithBYOK(
     return { apiKey: userProvidedKey || '', isBYOK: false, source: callerOrDeployment }
   }
 
-  /**
-   * A workspace (or inherited organization) LiteLLM entry names its own server and takes
-   * precedence over the deployment's `LITELLM_*` env.
-   */
-  if (provider === 'litellm') {
-    const byokResult = await getBYOKKey(keyOwner, 'litellm', { signal })
+  /** A saved key must never be used without the server from the very same entry. */
+  if (provider === 'litellm' || provider === 'omniroute') {
+    const byokResult = await getBYOKKey(keyOwner, provider, { signal })
+    if (provider === 'omniroute' && byokResult && !byokResult.baseUrl?.trim()) {
+      throw new Error('Missing BYOK endpoint')
+    }
     if (byokResult?.baseUrl) {
-      logger.info('Using BYOK endpoint for LiteLLM', {
+      logger.info('Using BYOK endpoint', {
+        provider,
         model,
         keyOwner,
         scope: byokResult.scope,

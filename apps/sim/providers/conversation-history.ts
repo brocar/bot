@@ -65,9 +65,11 @@ export function getConversationBinding(providerId: ProviderId, request: Provider
             ? env.VLLM_BASE_URL
             : providerId === 'litellm'
               ? env.LITELLM_BASE_URL
-              : providerId === 'ollama'
-                ? getOllamaUrl()
-                : undefined),
+              : providerId === 'omniroute'
+                ? env.OMNIROUTE_BASE_URL
+                : providerId === 'ollama'
+                  ? getOllamaUrl()
+                  : undefined),
         apiVersion:
           request.azureApiVersion ??
           (providerId === 'azure-openai' ? env.AZURE_OPENAI_API_VERSION : undefined),
@@ -75,7 +77,10 @@ export function getConversationBinding(providerId: ProviderId, request: Provider
         systemMessages: request.messages?.filter((message) => message.role === 'system'),
         context: request.context,
         account: {
-          apiKey: request.apiKey,
+          apiKey:
+            providerId === 'omniroute' && !request.byokBaseUrl
+              ? env.OMNIROUTE_API_KEY
+              : request.apiKey,
           // A saved credential signs alone and resolves to new session keys each run, so the
           // credential is the account and inline keys left on the block are not.
           ...(request.bedrockSession

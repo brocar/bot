@@ -1,7 +1,5 @@
-import type { Logger } from '@sim/logger'
 import { getErrorMessage, toError } from '@sim/utils/errors'
 import { isRecordLike } from '@sim/utils/object'
-import OpenAI from 'openai'
 import type {
   ChatCompletionCreateParamsNonStreaming,
   ChatCompletionCreateParamsStreaming,
@@ -10,11 +8,9 @@ import type {
   ChatCompletionToolMessageParam,
 } from 'openai/resources/chat/completions'
 import type { ReasoningEffort } from 'openai/resources/shared'
-import { createPinnedFetch, validateUrlWithDNS } from '@/lib/core/security/input-validation.server'
 import type { StreamingExecution } from '@/executor/types'
 import { MAX_TOOL_ITERATIONS } from '@/providers'
 import { formatMessagesForProvider } from '@/providers/attachments'
-import { getCachedProviderClient } from '@/providers/client-cache'
 import {
   isConversationContextError,
   prepareConversationGeneration,
@@ -28,9 +24,12 @@ import {
   createOpenAICompatAssistantHistory,
   type OpenAICompatReasoningField,
 } from '@/providers/openai-compat/assistant-history'
-import { getOpenAICompatibleApiBaseUrl } from '@/providers/openai-compat/base-url'
 import { getChatCompletionConversationUsage } from '@/providers/openai-compat/conversation-usage'
 import { listOpenAICompatibleModels } from '@/providers/openai-compat/model-list'
+import {
+  createSelfHostedClient,
+  type SelfHostedClientConfig,
+} from '@/providers/openai-compat/self-hosted-client'
 import { createOpenAICompatibleAgentEventStream } from '@/providers/openai-compat/stream-events'
 import { createChatCompletionUsageMeter } from '@/providers/openai-compat/usage-meter'
 import { buildJsonSchemaResponseFormat } from '@/providers/response-format'
@@ -44,7 +43,6 @@ import {
 } from '@/providers/streaming-tool-loop-shared'
 import { adaptOpenAIChatToolSchema } from '@/providers/tool-schema-adapter'
 import { enrichLastModelSegmentFromChatCompletions } from '@/providers/trace-enrichment'
-import { openAICompatTransport } from '@/providers/transport'
 import type {
   FunctionCallResponse,
   Message,
@@ -64,20 +62,7 @@ import {
 import { useProvidersStore } from '@/stores/providers'
 
 /** What differs between the operator-hosted OpenAI-compatible providers. */
-export interface SelfHostedProviderConfig {
-  providerId: 'vllm' | 'litellm'
-  /** Display name used in logs and error messages, e.g. `vLLM`. */
-  providerName: string
-  logger: Logger
-  /** Operator-configured server root or `/v1` base. Read per call so env changes apply. */
-  getBaseUrl: () => string | undefined
-  getApiKey: () => string | undefined
-  /**
-   * Honors `request.azureEndpoint` as a user-supplied server. That endpoint is
-   * attacker-controlled, so it is validated against the `selfHostedService` egress
-   * profile and the connection is pinned to the resolved IP.
-   */
-  allowRequestEndpoint: boolean
+export interface SelfHostedProviderConfig extends SelfHostedClientConfig {
   maxTokensField: 'max_tokens' | 'max_completion_tokens'
   /** Sends `reasoning_effort` when the request sets one other than `auto`. */
   forwardReasoningEffort: boolean
@@ -146,66 +131,6 @@ export async function discoverSelfHostedModels(
     })
     return undefined
   }
-}
-
-/**
- * Builds the OpenAI client for the operator's server, or for an untrusted endpoint: the one stored
- * with the workspace's BYOK entry, else a request endpoint when the provider allows one.
- */
-async function createSelfHostedClient(
-  request: ProviderRequest,
-  config: SelfHostedProviderConfig
-): Promise<OpenAI> {
-  const { providerId, providerName, logger } = config
-  const storedEndpoint = request.byokBaseUrl?.trim() || undefined
-  const untrustedEndpoint =
-    storedEndpoint || (config.allowRequestEndpoint ? request.azureEndpoint : undefined)
-
-  const baseUrl = (untrustedEndpoint || config.getBaseUrl())?.trim()
-  if (!baseUrl) {
-    throw new Error(`${providerId.toUpperCase()}_BASE_URL is required for ${providerName} provider`)
-  }
-  const apiBaseUrl = getOpenAICompatibleApiBaseUrl(baseUrl)
-
-  /**
-   * The operator-configured base URL is trusted and left unvalidated, mirroring the
-   * Azure providers. The `selfHostedService` profile is what makes a self-hosted
-   * server reachable at all: over plain HTTP, which these deployments usually are,
-   * and at a private address once the operator names it in the egress allowlist.
-   * Anything they have not named stays blocked.
-   */
-  let pinnedFetch: typeof fetch | undefined
-  let pinnedIP: string | undefined
-  if (untrustedEndpoint) {
-    const validation = await validateUrlWithDNS(
-      untrustedEndpoint,
-      `${providerName} endpoint`,
-      'selfHostedService'
-    )
-    if (!validation.isValid) {
-      logger.warn('Blocked SSRF attempt via an untrusted endpoint', {
-        endpoint: untrustedEndpoint,
-        stored: Boolean(storedEndpoint),
-        error: validation.error,
-      })
-      throw new Error(`Invalid ${providerName} endpoint: ${validation.error}`)
-    }
-    pinnedIP = validation.resolvedIP
-    pinnedFetch = createPinnedFetch(pinnedIP, { profile: 'selfHostedService' })
-  }
-
-  /** The deployment's own key goes only to its own base URL, never to an untrusted endpoint. */
-  const apiKey = request.apiKey || (untrustedEndpoint ? undefined : config.getApiKey()) || 'empty'
-  return getCachedProviderClient(
-    `${providerId}::${apiKey}::${apiBaseUrl}::${pinnedIP ?? 'no-pin'}`,
-    () =>
-      new OpenAI({
-        ...openAICompatTransport(),
-        apiKey,
-        baseURL: apiBaseUrl,
-        ...(pinnedFetch ? { fetch: pinnedFetch } : {}),
-      })
-  )
 }
 
 /** Runs a chat request, tool loop and settled-stream lifecycle against an operator-hosted server. */

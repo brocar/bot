@@ -48,6 +48,10 @@ import {
   isKnownModelId,
   supportsTemperature,
 } from '@/providers/models'
+import {
+  assertOmniRouteCredentials,
+  bindOmniRouteEndpoint,
+} from '@/providers/omniroute/credentials'
 import { getProviderExecutor } from '@/providers/registry'
 import {
   addSettledCost,
@@ -304,7 +308,11 @@ export async function executeProviderRequest(
     throw new Error('The selected model and request must use the same evaluation or chat modality')
   }
 
-  let resolvedRequest: ProviderRequest = { ...sanitizeRequest(request), byokBaseUrl: undefined }
+  if (providerId === 'omniroute') assertOmniRouteCredentials(request)
+  let resolvedRequest: ProviderRequest = {
+    ...sanitizeRequest(request),
+    byokBaseUrl: undefined,
+  }
   let isBYOK = false
   let keySource: ProviderKeySource | undefined
 
@@ -357,6 +365,7 @@ export async function executeProviderRequest(
   }
 
   const modelSafeRequest = await prepareProviderFileAttachments(sanitizedRequest)
+  if (providerId === 'omniroute' && isBYOK) bindOmniRouteEndpoint(modelSafeRequest)
   const toolIdentities = assignProviderToolIdentities(modelSafeRequest.tools)
   const failedFunctionToolCost = { total: 0 }
   // A conversation summary charges its parent request, so a stop after compaction bills it.
@@ -431,6 +440,11 @@ export async function executeProviderRequest(
           requestRuntimeContext,
           currentUserMessage,
           async (summaryRequest) => {
+            // Re-resolve the pair together, never replay a saved key as a caller override.
+            if (providerId === 'omniroute' && summaryRequest.byokBaseUrl) {
+              summaryRequest.apiKey = undefined
+              summaryRequest.byokBaseUrl = undefined
+            }
             const summary = await executeProviderRequest(providerId, summaryRequest, {
               resolvedSecretTraceRegistry: requestRuntimeContext.resolvedSecretTraceRegistry,
               executionContext: requestRuntimeContext.executionContext,

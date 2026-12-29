@@ -20,6 +20,7 @@ import { nebiusProvider } from '@/providers/nebius'
 import { nvidiaProvider } from '@/providers/nvidia'
 import { ollamaProvider } from '@/providers/ollama'
 import { ollamaCloudProvider } from '@/providers/ollama-cloud'
+import { omnirouteProvider } from '@/providers/omniroute'
 import { openaiProvider } from '@/providers/openai'
 import { openRouterProvider } from '@/providers/openrouter'
 import { sakanaProvider } from '@/providers/sakana'
@@ -54,6 +55,7 @@ const providerRegistry: Record<ProviderId, ProviderConfig> = {
   kie: kieProvider,
   vllm: vllmProvider,
   litellm: litellmProvider,
+  omniroute: omnirouteProvider,
   mistral: mistralProvider,
   'azure-openai': azureOpenAIProvider,
   openrouter: openRouterProvider,

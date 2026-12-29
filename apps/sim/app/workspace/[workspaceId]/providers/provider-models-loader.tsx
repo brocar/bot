@@ -10,6 +10,7 @@ import {
   updateLiteLLMProviderModels,
   updateOllamaCloudProviderModels,
   updateOllamaProviderModels,
+  updateOmniRouteProviderModels,
   updateOpenRouterProviderModels,
   updateTogetherProviderModels,
   updateVercelAIGatewayProviderModels,
@@ -63,6 +64,8 @@ function useSyncProvider(provider: ProviderName, enabled: boolean, workspaceId?:
         updateVLLMProviderModels(data.models)
       } else if (provider === 'litellm') {
         updateLiteLLMProviderModels(data.models)
+      } else if (provider === 'omniroute') {
+        updateOmniRouteProviderModels(data.models)
       } else if (provider === 'openrouter') {
         void updateOpenRouterProviderModels(data.models)
         if (data.modelInfo) {
@@ -108,6 +111,7 @@ export function ProviderModelsLoader({
   useSyncProvider('ollama-cloud', shouldLoad, workspaceId)
   useSyncProvider('vllm', shouldLoad)
   useSyncProvider('litellm', shouldLoad, workspaceId)
+  useSyncProvider('omniroute', shouldLoad, workspaceId)
   useSyncProvider('openrouter', shouldLoad)
   useSyncProvider('fireworks', shouldLoad, workspaceId)
   useSyncProvider('together', shouldLoad, workspaceId)

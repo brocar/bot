@@ -36,6 +36,7 @@ export type ProviderId =
   | 'vercel-ai-gateway'
   | 'vllm'
   | 'litellm'
+  | 'omniroute'
   | 'bedrock'
 
 interface ModelTokenPricing {

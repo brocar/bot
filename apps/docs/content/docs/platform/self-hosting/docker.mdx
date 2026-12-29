@@ -164,6 +164,60 @@ An install created before `POSTGRES_PASSWORD` was required published the databas
 
 To run Ollama, LM Studio, or vLLM with this stack, see [Local models](/platform/self-hosting/chat#local-models).
 
+## Use OmniRoute with a local build [#omniroute]
+
+OmniRoute is a dedicated dynamic model provider, parallel to LiteLLM. Sim connects directly to OmniRoute; no extra proxy is needed. Models come from the gateway’s `/v1/models` endpoint, not a fixed Sim catalog. Available models, capabilities, and upstream costs depend on your gateway configuration.
+
+The optional `docker-compose.omniroute.yml` overlay uses the source checkout’s local Compose stack, not the production installation above. You need Docker Compose, a private host, and authorized access to your chosen upstream providers. The overlay starts a gateway with its own Redis cache and stores gateway configuration in `omniroute_data`. The gateway needs outbound HTTPS. It publishes no ports by default.
+
+### Provision the gateway
+
+From the repository root, use Bash and keep the same Compose project and base settings throughout. Preserve your existing `.env` and encryption keys. Check that the file contains no OmniRoute settings. Both Sim and realtime read it, so keep the gateway key out of it.
+
+```bash
+stock() { docker compose -f docker-compose.local.yml "$@"; }
+gateway() { stock -f docker-compose.omniroute.yml "$@"; }
+gateway -f - up -d --wait omniroute <<'YAML'
+services:
+  omniroute:
+    ports: ['127.0.0.1:20128:20128']
+YAML
+```
+
+1. Open `http://127.0.0.1:20128/dashboard` on the host. Sign in or set an administrator password. Don’t skip password creation: that disables dashboard sign-in protection. If prompted after submitting the password, run `gateway logs omniroute | grep BOOTSTRAP` in a private terminal and enter the one-time token. Don’t share the logs.
+2. In **Providers** (`/dashboard/providers`), connect your chosen upstream providers with authorized credentials. Sim discovers the models exposed through `/v1/models` and lists them with the `omniroute/` prefix. No alias is required. Sim strips that prefix when sending requests to `/v1/chat/completions`.
+3. In **API Keys** (`/dashboard/api-manager`), issue an independent, deployment-only inference key for Sim. Allow model discovery and the required inference requests for the models you expose, without management or administrator permissions. Set a spending limit. Never give Sim an upstream credential or a management token, or reuse this key for LiteLLM. Don’t save it in a block or **Settings → BYOK**.
+4. Copy the inference key, then recreate the gateway without the temporary port. The volume retains the configuration. Enter the key at the hidden prompt below. Only the overlay passes it to `simstudio`.
+
+```bash
+gateway up -d --wait --force-recreate omniroute
+read -rs -p 'OmniRoute inference key: ' OMNIROUTE_API_KEY; echo
+export OMNIROUTE_API_KEY
+gateway up -d --build --wait
+gateway ps
+```
+
+The overlay sets `OMNIROUTE_BASE_URL=http://omniroute:20128/v1` and leaves Sim’s platform default unchanged. Select a discovered OmniRoute model in a block when you want to use the gateway. Supply `OMNIROUTE_API_KEY` again before recreating the app in another shell. Don’t print the resolved Compose configuration or commit secrets.
+
+### Verify routing
+
+Open a fresh workflow and check the **Model** selector for models exposed by your gateway through `/v1/models`. New **Agent**, **Router** and **Evaluator** blocks retain Sim’s platform default; choose an allowed OmniRoute model explicitly. Save the block, reload it and confirm the selection stays pinned. The **Pi Coding Agent** uses its own supported providers and default. Adding the gateway doesn’t enable [Chat](/platform/self-hosting/chat) or select its backend model.
+
+Gateway health and model discovery don’t verify inference. Run a small **Agent** request within your budget and check that OmniRoute routed it to your intended upstream model. A missing key or unavailable gateway should fail the run, not switch providers. To use a different gateway, open **Settings → BYOK → OmniRoute** and save its base URL and optional API key. A workspace entry takes precedence over an inherited organization entry, then the deployment gateway. Sim never sends the deployment key to a saved endpoint. For private addresses blocked by the endpoint policy, use the deployment settings instead.
+
+### Return to the base stack
+
+Before stopping the gateway, identify workflows pinned to OmniRoute. They keep their selection and can’t run without the gateway. Choose another model and redeploy affected workflows if they need to keep running.
+
+```bash
+unset OMNIROUTE_API_KEY
+stock up -d --no-deps --force-recreate --wait simstudio
+gateway stop omniroute omniroute-redis
+stock ps
+```
+
+Reload Sim. A new **Agent** block should use the base deployment’s default (`claude-sonnet-5-6` on an unrestricted, unconfigured stack). Reopen the saved block and verify its pin is unchanged. This procedure leaves the database, uploads and gateway volumes intact. Don’t run `down -v` or remove unrelated services.
+
 ## The `sim-setup` CLI [#the-sim-setup-cli]
 
 Run `npx sim-setup <command>` from the installation directory, or pass `--dir <path>`. Lifecycle commands apply every Compose file a stack was started with; a stopped stack uses `COMPOSE_FILE` from its `.env`. Compose does not record profiles, so set `COMPOSE_PROFILES` in `.env` for a stack that uses them. Without a terminal, the wizard and `add` stop with a message, and so do `down`, `reset`, and `update` unless you pass `--yes`.

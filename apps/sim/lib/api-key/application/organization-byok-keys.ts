@@ -304,7 +304,7 @@ export const saveOrganizationByokKey = defineAuthorizedOrganizationByokUseCase({
     request,
   }: AuthorizedOrganizationByokExecuteArgs<SaveOrganizationByokKeyInput>) {
     const baseUrl = isByokEndpointProvider(input.providerId) ? (input.baseUrl ?? null) : null
-    if (baseUrl) await assertByokEndpointAllowed(baseUrl)
+    if (baseUrl) await assertByokEndpointAllowed(baseUrl, input.providerId)
 
     if (input.keyId) {
       const [existingKey] = await db

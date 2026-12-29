@@ -41,6 +41,9 @@ sim-standalone.tar.gz
 # redis
 dump.rdb
 
+# Local scratch artifacts
+/.tmp/
+
 # misc
 .DS_Store
 *.pem

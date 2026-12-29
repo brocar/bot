@@ -3,6 +3,7 @@ export type ProviderName =
   | 'ollama-cloud'
   | 'vllm'
   | 'litellm'
+  | 'omniroute'
   | 'openrouter'
   | 'fireworks'
   | 'together'

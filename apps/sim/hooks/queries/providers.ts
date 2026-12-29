@@ -14,6 +14,7 @@ import {
   getTogetherProviderModelsContract,
   getVercelAIGatewayProviderModelsContract,
   getVllmProviderModelsContract,
+  listOmniRouteModelsContract,
   type ProviderModelsResponse,
 } from '@/lib/api/contracts/providers'
 import { refetchCatalogOnFocus } from '@/hooks/queries/utils/refetch-catalog-on-focus'
@@ -83,6 +84,11 @@ async function requestProviderModels(
       return requestJson(getVllmProviderModelsContract, { signal })
     case 'litellm':
       return requestJson(getLitellmProviderModelsContract, {
+        query: { workspaceId },
+        signal,
+      })
+    case 'omniroute':
+      return requestJson(listOmniRouteModelsContract, {
         query: { workspaceId },
         signal,
       })

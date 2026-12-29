@@ -123,6 +123,7 @@ export const providerHistoryProtocols: Record<
   'vercel-ai-gateway': 'chat-completions',
   vllm: 'chat-completions',
   litellm: 'chat-completions',
+  omniroute: 'chat-completions',
 }
 
 export function isHistoryProviderId(value: string): value is ProviderId {

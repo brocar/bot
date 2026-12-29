@@ -288,6 +288,8 @@ export const env = createEnv({
     VLLM_API_KEY:                          z.string().optional(),                  // Optional bearer token for vLLM
     LITELLM_BASE_URL:                      z.string().url().optional(),            // LiteLLM proxy base URL (OpenAI-compatible)
     LITELLM_API_KEY:                       z.string().optional(),                  // Optional bearer token for LiteLLM
+    OMNIROUTE_BASE_URL:                    z.string().url().optional(),             // Fixed operator-managed gateway root or /v1 endpoint; server-only
+    OMNIROUTE_API_KEY:                     z.string().min(1).optional(),            // Dedicated gateway inference key; never an upstream or management credential
     FIREWORKS_API_KEY:                     z.string().optional(),                  // Platform Fireworks AI key backing the hosted Fireworks catalog (and self-hosted model listing/inference)
     FIREWORKS_API_KEY_1:                   z.string().min(1).optional(),           // Primary Fireworks API key for load balancing
     FIREWORKS_API_KEY_2:                   z.string().min(1).optional(),           // Additional Fireworks API key for load balancing

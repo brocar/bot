@@ -358,6 +358,18 @@ describe('generateWandInWorkspace model selection', () => {
     expect(error).toMatchObject({ status: 429, providerId: 'openai', model: 'gpt-4o' })
   })
 
+  it('does not replay a saved OmniRoute key as a caller override when execution re-resolves the workspace', async () => {
+    setEnv({ DEFAULT_MODEL: 'omniroute/example' })
+    apiKeyByokMockFns.mockGetApiKeyWithBYOK.mockResolvedValueOnce({
+      apiKey: 'saved-key',
+      isBYOK: true,
+      baseUrl: 'https://gateway.example',
+    })
+    await generate()
+    expect(providerCall()).toMatchObject({ providerId: 'omniroute', apiKey: undefined })
+    expect(executeProvider.mock.calls[0][1].workspaceId).toBe('workspace-1')
+  })
+
   it('runs DEFAULT_MODEL on its platform key when OpenAI has no key', async () => {
     setEnv({ DEFAULT_MODEL: 'claude-sonnet-5-5', ANTHROPIC_API_KEY_1: 'sk-ant' })
 

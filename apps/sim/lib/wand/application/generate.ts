@@ -134,7 +134,8 @@ async function defaultModelKey(
   try {
     const key = await getApiKeyWithBYOK(providerId, model, workspaceId, platformKey)
     return {
-      apiKey: key.apiKey,
+      // Execution re-resolves the saved pair, and OmniRoute rejects all caller overrides.
+      apiKey: providerId === 'omniroute' ? undefined : key.apiKey,
       isBYOK: key.isBYOK,
       ...(key.baseUrl ? { workspaceId } : {}),
     }

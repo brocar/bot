@@ -228,7 +228,7 @@ function getAttachmentProvider(providerId: ProviderId | string): AttachmentProvi
   if (providerId === 'vercel-ai-gateway') return 'vercel-ai-gateway'
   if (providerId === 'ollama' || providerId === 'ollama-cloud') return 'ollama'
   if (providerId === 'vllm') return 'vllm'
-  if (providerId === 'litellm') return 'litellm'
+  if (providerId === 'litellm' || providerId === 'omniroute') return 'litellm'
   if (providerId === 'xai') return 'xai'
   if (providerId === 'deepseek') return 'deepseek'
   if (providerId === 'cerebras') return 'cerebras'

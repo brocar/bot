@@ -63,6 +63,13 @@ describe('native history request binding', () => {
     ).not.toBe(initial)
   })
 
+  it('does not replay private OmniRoute history across accounts at the same saved endpoint', () => {
+    const stored = { ...request, byokBaseUrl: 'https://gateway.example' }
+    expect(getConversationBinding('omniroute', stored)).not.toBe(
+      getConversationBinding('omniroute', { ...stored, apiKey: 'another-account' })
+    )
+  })
+
   it('binds a saved AWS credential, not the session it resolved to for one run', () => {
     const session = (credentialId: string, accessKeyId: string) => ({
       credentialId,

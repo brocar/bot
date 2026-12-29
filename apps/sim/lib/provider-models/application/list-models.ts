@@ -10,9 +10,14 @@ import {
   togetherUpstreamResponseSchema,
   vercelAIGatewayUpstreamResponseSchema,
 } from '@/lib/api/contracts/providers'
-import { defineAuthorizedWorkspaceUseCase } from '@/lib/core/application'
+import {
+  assertOperationPrincipal,
+  defineAuthorizedWorkspaceUseCase,
+  type OperationUseCase,
+} from '@/lib/core/application'
 import { env } from '@/lib/core/config/env'
 import { isHosted } from '@/lib/core/config/env-flags'
+import { isModelProviderHidden } from '@/lib/core/config/model-providers'
 import { scopedOutboundFetch } from '@/lib/core/network/outbound-fetch.server'
 import { OrchestrationError } from '@/lib/core/orchestration/types'
 import {
@@ -23,6 +28,7 @@ import { providerModelOperations } from '@/lib/provider-models/application/opera
 import { resolveActiveWorkspaceApplicationContext } from '@/lib/workspaces/application/context'
 import { toFireworksCatalogModelId } from '@/providers/fireworks/utils'
 import { getStaticProviderModels } from '@/providers/models'
+import { listOmniRouteDeploymentModels } from '@/providers/omniroute/deployment'
 import {
   listConfiguredSelfHostedModels,
   listOpenAICompatibleModels,
@@ -217,19 +223,60 @@ export async function listProviderModels(
   return withStaticCatalog(provider, discovered)
 }
 
+/** Lists a member's stored OmniRoute gateway, otherwise the signed-in deployment catalog. */
+export const listOmniRouteModels: OperationUseCase<
+  typeof providerModelOperations.listDeploymentOmniRoute,
+  { workspaceId?: string },
+  { models: string[] }
+> = {
+  operation: providerModelOperations.listDeploymentOmniRoute,
+  async execute({ principal, input }) {
+    assertOperationPrincipal(principal, providerModelOperations.listDeploymentOmniRoute)
+    if (isModelProviderHidden('omniroute')) return { models: [] }
+
+    if (input.workspaceId) {
+      try {
+        const models = await listWorkspaceEndpointModels.execute({
+          principal,
+          input: { provider: 'omniroute', workspaceId: input.workspaceId },
+        })
+        if (models) return { models: filterBlacklistedModels(models) }
+      } catch (error) {
+        if (!isOutsideWorkspace(error)) {
+          logger.error('Failed to list workspace OmniRoute models', {
+            error: getErrorMessage(error, 'Unknown error'),
+          })
+          return { models: [] }
+        }
+      }
+    }
+    try {
+      const models = await listOmniRouteDeploymentModels()
+      return { models: filterBlacklistedModels(models) }
+    } catch (cause) {
+      throw new OrchestrationError('unavailable', 'OmniRoute model discovery is unavailable', {
+        cause,
+      })
+    }
+  },
+}
+
 /** Caps a workspace server's `/models` body, which Sim does not control. */
 const STORED_ENDPOINT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 /** Bounds the whole `/models` exchange, body included, so a stalled server lists nothing. */
 const STORED_ENDPOINT_LIST_TIMEOUT_MS = 10_000
 
-/**
- * Lists the models a workspace's stored LiteLLM endpoint serves, validated and pinned like a
- * request to it. Every failure lists nothing.
- */
-async function listStoredEndpointModels(baseUrl: string, apiKey: string): Promise<string[]> {
-  const validation = await validateUrlWithDNS(baseUrl, 'LiteLLM endpoint', 'selfHostedService')
+type EndpointProvider = 'litellm' | 'omniroute'
+
+/** Validate and pin the stored endpoint before sending its own credential. */
+async function listStoredEndpointModels(
+  provider: EndpointProvider,
+  baseUrl: string,
+  apiKey: string
+): Promise<string[]> {
+  const validation = await validateUrlWithDNS(baseUrl, 'BYOK endpoint', 'selfHostedService')
   if (!validation.isValid) {
-    logger.warn('Refused the stored LiteLLM endpoint', { error: validation.error })
+    logger.warn('Refused the stored provider endpoint', { provider, error: validation.error })
     return []
   }
   const pinned = createPinnedFetchWithDispatcher(validation.resolvedIP, {
@@ -240,13 +287,14 @@ async function listStoredEndpointModels(baseUrl: string, apiKey: string): Promis
     const models = await listOpenAICompatibleModels({
       baseUrl,
       apiKey: apiKey || undefined,
-      prefix: 'litellm/',
+      prefix: `${provider}/`,
       init: { cache: 'no-store', signal: AbortSignal.timeout(STORED_ENDPOINT_LIST_TIMEOUT_MS) },
       fetchImpl: pinned.fetch,
     })
     return models ?? []
   } catch (error) {
-    logger.warn('Failed to list models from the stored LiteLLM endpoint', {
+    logger.warn('Failed to list models from the stored provider endpoint', {
+      provider,
       error: getErrorMessage(error, 'Unknown error'),
     })
     return []
@@ -255,19 +303,16 @@ async function listStoredEndpointModels(baseUrl: string, apiKey: string): Promis
   }
 }
 
-/**
- * Lists LiteLLM models from a workspace member's stored endpoint. Answers null when the workspace
- * (or its organization) has no LiteLLM entry, so the caller falls back to the deployment's server.
- */
-const listWorkspaceLitellmModels = defineAuthorizedWorkspaceUseCase({
+/** Only the absence of both workspace and inherited endpoints permits deployment fallback. */
+const listWorkspaceEndpointModels = defineAuthorizedWorkspaceUseCase({
   operation: providerModelOperations.list,
-  resolveContext: ({ input }: { input: { workspaceId: string } }) =>
+  resolveContext: ({ input }: { input: { workspaceId: string; provider: EndpointProvider } }) =>
     resolveActiveWorkspaceApplicationContext(input.workspaceId),
   authorizationOptions: {},
-  execute: async ({ context }): Promise<string[] | null> => {
-    const byok = await getBYOKKey(context.workspaceId, 'litellm')
+  execute: async ({ context, input }): Promise<string[] | null> => {
+    const byok = await getBYOKKey(context.workspaceId, input.provider)
     if (!byok?.baseUrl) return null
-    return listStoredEndpointModels(byok.baseUrl, byok.apiKey)
+    return listStoredEndpointModels(input.provider, byok.baseUrl, byok.apiKey)
   },
 })
 
@@ -285,7 +330,10 @@ export async function listLitellmModels({
 }): Promise<string[]> {
   if (principal && workspaceId) {
     try {
-      const models = await listWorkspaceLitellmModels.execute({ principal, input: { workspaceId } })
+      const models = await listWorkspaceEndpointModels.execute({
+        principal,
+        input: { provider: 'litellm', workspaceId },
+      })
       if (models) return filterBlacklistedModels(models)
     } catch (error) {
       if (!isOutsideWorkspace(error)) {

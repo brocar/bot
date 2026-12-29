@@ -41,6 +41,8 @@ function isProviderDeploymentAvailable(providerId: string): boolean {
   if (providerId === 'ollama') return isOllamaReachable()
   if (providerId === 'vllm') return Boolean(env.VLLM_BASE_URL?.trim())
   if (providerId === 'litellm') return Boolean(env.LITELLM_BASE_URL?.trim())
+  if (providerId === 'omniroute')
+    return Boolean(env.OMNIROUTE_BASE_URL?.trim() && env.OMNIROUTE_API_KEY?.trim())
   return true
 }
 

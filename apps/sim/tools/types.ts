@@ -24,6 +24,7 @@ export type BYOKProviderId =
   | 'kie'
   | 'vercel-ai-gateway'
   | 'litellm'
+  | 'omniroute'
   | 'thinkingmachines'
   | 'minimax'
   | 'alibaba'

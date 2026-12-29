@@ -19,6 +19,7 @@ export const byokProviderIdSchema = z.enum([
   'kie',
   'vercel-ai-gateway',
   'litellm',
+  'omniroute',
   'thinkingmachines',
   'minimax',
   'alibaba',
@@ -59,7 +60,10 @@ const MAX_BYOK_KEYS_PER_PROVIDER = 10
  * Providers whose stored entry is an OpenAI-compatible server the workspace runs: each entry
  * carries a base URL and an optional key. Every other provider stores a key and no URL.
  */
-const BYOK_ENDPOINT_PROVIDER_IDS = ['litellm'] as const satisfies readonly BYOKProviderId[]
+const BYOK_ENDPOINT_PROVIDER_IDS = [
+  'litellm',
+  'omniroute',
+] as const satisfies readonly BYOKProviderId[]
 
 export function isByokEndpointProvider(providerId: string): boolean {
   return (BYOK_ENDPOINT_PROVIDER_IDS as readonly string[]).includes(providerId)
