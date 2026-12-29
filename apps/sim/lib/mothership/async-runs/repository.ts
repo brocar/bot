@@ -990,6 +990,8 @@ const pendingTooLateToStart = allOf(
 const interruptedSimExecution = allOf(
   unfinishedSimExecution,
   eq(copilotAsyncToolCalls.executionRetryable, true),
+  // Local Chat may reconnect an approval, never repeat a started action, even for a late waiter.
+  sql`NOT EXISTS (SELECT 1 FROM ${copilotRuns} r WHERE r.id = ${copilotAsyncToolCalls.runId} AND r.request_context #>> '{recovery,localModel}' IS NOT NULL)`,
   sql`${copilotAsyncToolCalls.executionLeaseExpiresAt} <= clock_timestamp()`,
   lt(copilotAsyncToolCalls.executionAttempts, SIM_TOOL_EXECUTION_MAX_ATTEMPTS),
   not(tooLateToStart)

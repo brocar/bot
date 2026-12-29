@@ -6,9 +6,33 @@ import { redactSensitiveValues } from '@/lib/core/security/redaction'
 import { stripInteractiveCards } from '@/lib/mothership/chat/answer-text'
 import { CREDENTIAL_SUBMISSION_PREFIX } from '@/lib/mothership/chat/credential-submission'
 import { getAccessibleCopilotChatWithMessages } from '@/lib/mothership/chat/lifecycle'
+import type { ToolCallStateResult } from '@/lib/mothership/request/types'
 
 const MAX_HISTORY_CHARS = 32_000
 const RECENT_TOOL_CHARS = 64_000
+const MAX_RESULT_CHARS = 32_000
+
+function compactObservation(content: string, limit: number): string {
+  if (content.length <= limit) return content
+  // CLI responses put identifiers first but often report counts, pagination and errors last.
+  const tail = Math.floor(limit / 4)
+  const start = content.length - tail
+  const suffix = content.slice(start + Number((content.charCodeAt(start) & 0xfc00) === 0xdc00))
+  return truncateAtCodePoint(content, limit - tail - 13, '\n[compacted]\n') + suffix
+}
+
+/** Put CLI receipts before bulk output so later compaction keeps the resource addresses. */
+export function formatLocalResult({ success, output }: ToolCallStateResult): string {
+  if (
+    isRecordLike(output) &&
+    typeof output.stdout === 'string' &&
+    typeof output.exitCode === 'number'
+  ) {
+    const { stdout, observations, ...receipt } = output
+    output = { ...receipt, stdout, observations }
+  }
+  return compactObservation(JSON.stringify({ success, output }), MAX_RESULT_CHARS)
+}
 
 /** Keep the prompt and tool/result pairs intact. Only shrink older observations in the
  * model's working copy, never the events Sim uses for replay, approval or persistence. */
@@ -21,7 +45,10 @@ export function compactLocalContext(messages: ChatCompletionMessageParam[]): voi
     if (typeof message.content === 'string') {
       const limit = Math.max(remaining, message.role === 'tool' ? 1024 : 512)
       if (message.content.length > limit) {
-        message.content = truncateAtCodePoint(message.content, limit - 12, '\n[compacted]')
+        message.content =
+          message.role === 'tool'
+            ? compactObservation(message.content, limit)
+            : truncateAtCodePoint(message.content, limit - 12, '\n[compacted]')
       }
       remaining -= message.content.length
     }

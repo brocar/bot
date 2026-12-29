@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { isBrowserToolName } from '@sim/browser-protocol'
 import {
   ChevronDown,
@@ -23,14 +23,20 @@ import {
   ActivityTextColumn,
 } from '@/components/ui/activity-status'
 import { requestJson } from '@/lib/api/client/request'
+import type { ContractBodyInput } from '@/lib/api/contracts'
 import { copilotToolPermissionContract } from '@/lib/api/contracts/copilot'
+import { useChatSurface } from '@/app/workspace/[workspaceId]/home/components/chat-surface-context'
 import { generalSettingsKeys } from '@/hooks/queries/current-user-data'
 import { usePermissionConfig } from '@/hooks/use-permission-config'
 import { useToolPermissionStore } from '@/stores/tool-permission/store'
 
 const logger = createLogger('ToolPermissionCard')
 
-type Decision = 'allow' | 'allow_chat' | 'always_allow' | 'skip'
+const SUBMISSION_TIMEOUT_MS = 30_000
+
+type Decision = ContractBodyInput<
+  typeof copilotToolPermissionContract
+>['decisions'][number]['decision']
 
 interface ToolPermissionCardProps {
   toolCallId: string
@@ -85,64 +91,53 @@ export function ToolPermissionCard({
 }: ToolPermissionCardProps) {
   const queryClient = useQueryClient()
   const { isCapabilityAllowed } = usePermissionConfig()
-  const [submitting, setSubmitting] = useState<Decision | null>(null)
-  const [expired, setExpired] = useState(false)
-
+  const { chatId } = useChatSurface()
   const register = useToolPermissionStore((state) => state.register)
-  const unregister = useToolPermissionStore((state) => state.unregister)
-  const markSubmitted = useToolPermissionStore((state) => state.markSubmitted)
-  const clearSubmitted = useToolPermissionStore((state) => state.clearSubmitted)
-  const awaitingIds = useToolPermissionStore((state) => state.awaitingIds)
-  const submittedIds = useToolPermissionStore((state) => state.submittedIds)
+  const prompts = useToolPermissionStore((state) => state.prompts)
+  useEffect(() => register(chatId, toolCallId), [register, chatId, toolCallId])
 
-  useEffect(() => {
-    register(toolCallId)
-    return () => unregister(toolCallId)
-  }, [register, unregister, toolCallId])
-
-  const outstandingIds = awaitingIds.filter((id) => !submittedIds.includes(id))
-  const isSubmitted = submittedIds.includes(toolCallId)
-  // Only the first outstanding card offers the bulk action, so N cards do not
-  // each render their own "Allow all".
-  const showBulkActions = outstandingIds.length > 1 && outstandingIds[0] === toolCallId
+  const prompt = prompts.find((p) => p.chatId === chatId && p.toolCallId === toolCallId)
+  const outstandingIds = prompts
+    .filter((p) => p.chatId === chatId && !p.requestId && !p.decision)
+    .map((p) => p.toolCallId)
+  const showBulkActions = chatId && outstandingIds.length > 1 && outstandingIds[0] === toolCallId
   // The server remembers one answer for every browser action, so say so.
   const isBrowserTool = isBrowserToolName(toolName)
 
-  const submit = useCallback(
-    async (decision: Decision, ids: string[]) => {
-      setSubmitting(decision)
-      markSubmitted(ids)
-      try {
-        await requestJson(copilotToolPermissionContract, {
-          body: { decisions: ids.map((id) => ({ toolCallId: id, decision })) },
-        })
-        if (decision === 'always_allow') {
-          void queryClient.invalidateQueries({ queryKey: generalSettingsKeys.settings() })
-        }
-      } catch (error) {
-        logger.error('Failed to submit tool permission decision', { toolCallId, decision, error })
-        // A 404 means there is nothing left to answer — the turn ended, the
-        // server restarted, or permissions were switched off under us. Retrying
-        // cannot help, so retire the prompt instead of leaving buttons that do
-        // nothing but log.
-        if (isGoneError(error)) {
-          setExpired(true)
-          return
-        }
-        // Anything else may be transient. Put the cards back so the user can
-        // try again, since the turn is still blocked on this answer.
-        toast.error('Failed to save your choice. Try again.')
-        clearSubmitted(ids)
-        setSubmitting(null)
+  async function submit(decision: Decision, ids: string[]) {
+    const { beginSubmission, finishSubmission } = useToolPermissionStore.getState()
+    const requestId = beginSubmission(chatId, ids)
+    if (!requestId) return
+    try {
+      const { results } = await requestJson(copilotToolPermissionContract, {
+        body: { decisions: ids.map((id) => ({ toolCallId: id, decision })) },
+        signal: AbortSignal.timeout(SUBMISSION_TIMEOUT_MS),
+      })
+      finishSubmission(requestId, results)
+      if (results.some((result) => result.decision === 'always_allow')) {
+        void queryClient.invalidateQueries({ queryKey: generalSettingsKeys.settings() })
       }
-    },
-    [clearSubmitted, markSubmitted, queryClient, toolCallId]
-  )
+    } catch (error) {
+      if (isGoneError(error)) {
+        finishSubmission(requestId, [])
+        return
+      }
+      finishSubmission(requestId)
+      logger.error('Failed to submit tool permission decision', { toolCallId, decision, error })
+      toast.error('Failed to save your choice. Try again.')
+    }
+  }
 
   const preview = argsPreview(params)
-  const busy = submitting !== null || isSubmitted
+  const busy = !prompt || Boolean(prompt.requestId)
 
-  if (expired) {
+  if (prompt?.decision) {
+    const outcome =
+      prompt.decision === 'expired'
+        ? 'This request is no longer active'
+        : prompt.decision === 'skip'
+          ? 'Skipped'
+          : 'Allowed'
     return (
       <div className={ACTIVITY_ROW_CLASS}>
         <span
@@ -151,8 +146,8 @@ export function ToolPermissionCard({
         >
           <ShieldCheck className='size-full' />
         </span>
-        <span className='truncate text-sm text-[var(--text-tertiary)]'>
-          {displayTitle} — this request is no longer active
+        <span role='status' className='truncate text-sm text-[var(--text-tertiary)]'>
+          {outcome}: {displayTitle.replace(/^Waiting for approval: /, '')}
         </span>
       </div>
     )

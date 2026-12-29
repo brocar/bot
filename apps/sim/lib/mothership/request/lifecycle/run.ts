@@ -830,10 +830,14 @@ interface ResumeToolResult {
 function buildResumeToolResult(
   context: StreamingContext,
   toolCallId: string,
-  checkpointId: string | undefined
+  checkpointId: string | undefined,
+  restoredLocalApproval: boolean
 ): ResumeToolResult {
   const tool = context.toolCalls.get(toolCallId)
-  const providerToolCallId = restoreProviderToolCallId(toolCallId, context.providerToolCallIdentity)
+  // Only the durable scoped ID survived a local restart. The local turn rebuilds its model IDs.
+  const providerToolCallId = restoredLocalApproval
+    ? toolCallId
+    : restoreProviderToolCallId(toolCallId, context.providerToolCallIdentity)
   if (!tool || !tool.result) {
     recordDegraded(CopilotDegradedReason.MissingToolResult)
     logger.error('Cannot resume without a confirmed tool result', {
@@ -1257,7 +1261,8 @@ async function runCheckpointLoop(
       )
     })
 
-    if (undispatchedToolIds.length > 0) {
+    const restoredLocalApproval = continuation === turn?.approvalCheckpoint
+    if (undispatchedToolIds.length > 0 && !restoredLocalApproval) {
       logger.warn('Checkpointed tools were never dispatched; executing before resume', {
         checkpointId: continuation.checkpointId,
         toolCallIds: undispatchedToolIds,
@@ -1282,7 +1287,9 @@ async function runCheckpointLoop(
         context.awaitingAsyncContinuation = undefined
         break
       }
-      results.push(buildResumeToolResult(context, toolCallId, continuation.checkpointId))
+      results.push(
+        buildResumeToolResult(context, toolCallId, continuation.checkpointId, restoredLocalApproval)
+      )
     }
 
     if (isAborted(options, context)) {

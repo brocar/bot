@@ -52,12 +52,26 @@ const receipt = {
   result: { data: 1 },
 }
 
+const approval: StreamEvent = {
+  ...call,
+  payload: { ...call.payload, status: 'awaiting_approval', ui: { simExecutable: true } },
+}
+const requested = {
+  ...receipt,
+  status: 'pending',
+  permissionRequestedAt: new Date(),
+  permissionDecision: null,
+  executionAttempts: 0,
+  result: { sealed: 'private' },
+}
+const execution = { ...scope, userId: 'user', workflowId: '', requestMode: 'agent' } as const
+
 async function recover(...events: StreamEvent[]) {
   const context = createStreamingContext(scope)
   const messages: ChatCompletionMessageParam[] = []
-  await restoreStreamingContext(events, context, { ...scope, userId: 'user', workflowId: '' })
-  const count = await recoverLocalTurn(events, context, messages)
-  return { context, messages, count }
+  await restoreStreamingContext(events, context, execution)
+  const recovery = await recoverLocalTurn(events, context, messages)
+  return { context, messages, ...recovery }
 }
 
 describe('local checkpoint takeover', () => {
@@ -105,6 +119,100 @@ describe('local checkpoint takeover', () => {
       await expect(recover(session, call, checkpoint, result)).rejects.toThrow('unconfirmed')
     }
   )
+
+  it('keeps an unanswered prompt parked despite a new auto-allow and cancels on Stop', async () => {
+    readReceipts.mockResolvedValueOnce([requested])
+    const { context, messages, reconnect } = await recover(session, approval, checkpoint)
+    context.toolPermissions.autoAllowed.add(identity.toolName)
+    const controller = new AbortController()
+    const published: StreamEvent[] = []
+    mothershipAsyncRunsMockFns.mockGetAsyncToolCall.mockResolvedValueOnce(requested)
+    await reconnect?.(execution, {
+      interactive: true,
+      abortSignal: controller.signal,
+      onEvent: (event) => {
+        published.push(event)
+      },
+    })
+    const pending = context.pendingToolPromises.get(identity.toolCallId)
+    expect(context.awaitingAsyncContinuation).toMatchObject({
+      checkpointId: 'checkpoint',
+      pendingToolCallIds: ['call'],
+    })
+    expect(published).toEqual([])
+    controller.abort()
+    await pending
+    expect(context.toolCalls.get(identity.toolCallId)?.status).toBe('cancelled')
+    expect(JSON.stringify(messages)).not.toContain('private')
+  })
+
+  it('observes a durable decline that arrived while the controller was down without reopening the gate', async () => {
+    readReceipts.mockResolvedValueOnce([{ ...requested, permissionDecision: 'skip' }])
+    const { context, messages, readOnly } = await recover(session, approval, checkpoint)
+    expect(context.awaitingAsyncContinuation).toBeUndefined()
+    expect(context.toolCalls.get(identity.toolCallId)?.status).toBe('skipped')
+    expect(JSON.stringify(messages)).not.toContain('private')
+    expect(readOnly).toBe(true)
+  })
+
+  it.each([
+    { permissionRequestedAt: null },
+    { args: { code: 'return 2' } },
+    { executionAttempts: 1 },
+    { targetWorkspaceId: 'elsewhere' },
+    { status: 'cancelled' },
+    { executionRevokedAt: new Date() },
+  ])('does not reconnect a disputed approval %o', async (changes) => {
+    readReceipts.mockResolvedValueOnce([{ ...requested, ...changes }])
+    await expect(recover(session, approval, checkpoint)).rejects.toThrow('unconfirmed')
+  })
+
+  it('does not revive a cancelled frame even if the durable row still looks pending', async () => {
+    readReceipts.mockResolvedValueOnce([requested])
+    await expect(
+      recover(session, approval, checkpoint, {
+        type: 'tool',
+        payload: {
+          ...identity,
+          phase: 'result',
+          status: 'cancelled',
+          success: false,
+          error: 'Stopped',
+        },
+      })
+    ).rejects.toThrow('unconfirmed')
+  })
+
+  it('validates missing skill results before restoring a sibling approval', async () => {
+    readReceipts.mockResolvedValueOnce([requested])
+    const skill: StreamEvent = {
+      type: 'tool',
+      payload: {
+        toolCallId: 'skill',
+        toolName: 'load_skill',
+        executor: 'go',
+        mode: 'sync',
+        phase: 'call',
+      },
+    }
+    await expect(recover(session, skill, approval, checkpoint)).rejects.toThrow(
+      'Incomplete local Chat tool result'
+    )
+  })
+
+  it('rejects a hidden approval even if an old decision could be picked up', async () => {
+    readReceipts.mockResolvedValueOnce([{ ...requested, permissionDecision: 'allow' }])
+    await expect(
+      recover(
+        session,
+        {
+          ...approval,
+          payload: { ...approval.payload, ui: { hidden: true } },
+        },
+        checkpoint
+      )
+    ).rejects.toThrow('unconfirmed')
+  })
 
   it('does not infer from a batch interrupted before its checkpoint', async () => {
     await expect(recover(session, call)).rejects.toThrow('checkpoint')

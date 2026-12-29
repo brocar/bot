@@ -159,6 +159,7 @@ import type {
 } from '@/stores/mothership-queue/types'
 import type { ChatContext } from '@/stores/panel'
 import { useTableViewPinStore } from '@/stores/table/view-pin/store'
+import { useToolPermissionStore } from '@/stores/tool-permission/store'
 import { useWorkflowRegistry } from '@/stores/workflows/registry/store'
 import type { WorkflowMetadata } from '@/stores/workflows/registry/types'
 import type {
@@ -239,11 +240,11 @@ interface FinalizeOptions {
 
 /**
  * Why the hook re-attaches to the chat's running turn: the browser returned
- * (`pageshow`, `visible`, `online`), an exhausted reconnect rechecks, or a send
- * was refused because that turn holds the chat.
+ * (`pageshow`, `visible`, `online`), an exhausted reconnect rechecks, an answered
+ * permission has not advanced, or a send was refused because that turn holds the chat.
  */
 type ActiveStreamRecoveryReason =
-  'pageshow' | 'visible' | 'online' | 'exhausted_recheck' | 'busy_refusal'
+  'pageshow' | 'visible' | 'online' | 'exhausted_recheck' | 'busy_refusal' | 'permission_answered'
 
 /**
  * A send handed back to the caller instead of rendered. `userMessageId` is what
@@ -347,6 +348,7 @@ const RECONNECT_EXHAUSTED_RECHECK_MS = 30_000
 const STREAM_BATCH_FETCH_TIMEOUT_MS = 10_000
 /** Both live transports heartbeat every 15s; three missed heartbeats trigger cursor recovery. */
 const STREAM_IDLE_TIMEOUT_MS = 45_000
+const PERMISSION_REPLAY_DELAY_MS = 10_000
 const STREAM_CHAT_ID_RESOLVE_TIMEOUT_MS = 10_000
 const CHAT_HISTORY_RECOVERY_TIMEOUT_MS = 10_000
 /** Backoff for re-reading a transcript the server has not yet saved a finished turn into. */
@@ -3358,7 +3360,7 @@ export function useChat(
 
         abortControllerRef.current = recoveryController
 
-        logger.info('Recovering active stream after browser return', {
+        logger.info('Recovering active stream', {
           reason,
           chatId,
           streamId,
@@ -3427,6 +3429,27 @@ export function useChat(
     [getActiveStreamIdForChat, queryClient, resumeOrFinalize, setTransportStreaming]
   )
   recoverActiveStreamRef.current = recoverActiveStreamFromRedis
+
+  const answeredToolCallId = useToolPermissionStore(
+    (state) =>
+      state.prompts.find(
+        (p) => p.chatId === resolvedChatId && p.decision && p.decision !== 'expired'
+      )?.toolCallId
+  )
+  useEffect(() => {
+    if (!resolvedChatId || !answeredToolCallId) return
+    // Heartbeats can keep a stalled reader alive after the decision POST succeeded.
+    const timer = setTimeout(() => {
+      if (chatIdRef.current !== resolvedChatId || !sendingRef.current) return
+      const stillWaiting = streamingBlocksRef.current.some(
+        ({ toolCall }) =>
+          toolCall?.id === answeredToolCallId &&
+          toolCall.status === ToolCallStatus.awaiting_approval
+      )
+      if (stillWaiting) void recoverActiveStreamRef.current('permission_answered')
+    }, PERMISSION_REPLAY_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [answeredToolCallId, resolvedChatId])
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return

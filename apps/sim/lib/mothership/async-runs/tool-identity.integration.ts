@@ -439,6 +439,31 @@ describe('Copilot tool identity with PostgreSQL', () => {
     expect((await getAsyncToolCall(firstId))?.executionAttempts).toBe(1)
   })
 
+  it('never grants a second local Chat execution to a late approval waiter after lease expiry', async () => {
+    const runId = generateId()
+    await connection`INSERT INTO copilot_runs (id, execution_id, chat_id, stream_id, user_id, tool_execution_version, request_context)
+      VALUES (${runId}, ${generateId()}, ${generateId()}, ${generateId()}, 'approval-user', 3,
+        '{"recovery":{"kind":"interactive_stream","localModel":"test"}}'::jsonb)`
+    const owner = { toolCallId: firstId, runId, userId: 'approval-user' }
+    await upsertAsyncToolCall({
+      runId,
+      toolCallId: firstId,
+      toolName: 'run_function',
+      permissionRequested: true,
+    })
+    await recordToolPermissionDecision(firstId, 'allow')
+    expect(await claimToolExecution({ ...owner, ownerToken: generateId() })).toMatchObject({
+      outcome: 'claimed',
+    })
+    await connection`UPDATE copilot_async_tool_calls
+      SET execution_lease_expires_at = clock_timestamp() - interval '1 second'
+      WHERE tool_call_id = ${firstId}`
+    expect(await claimToolExecution({ ...owner, ownerToken: generateId() })).toEqual({
+      outcome: 'existing',
+    })
+    expect((await getAsyncToolCall(firstId))?.executionAttempts).toBe(1)
+  })
+
   it('settles and replaces only the intended current run, preserving the legacy completion', async () => {
     const legacy = await getAsyncToolCall(providerId)
     await createCurrentCalls()

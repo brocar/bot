@@ -4,9 +4,14 @@ import { z } from 'zod'
 import { localChatModelSchema } from '@/lib/api/contracts/mothership-chats'
 import { isMothershipSandboxEnabled } from '@/lib/core/config/env-flags'
 import { localResourceEvents } from '@/lib/mothership/local/effects'
-import { compactLocalContext, localHistory } from '@/lib/mothership/local/history'
+import {
+  compactLocalContext,
+  formatLocalResult,
+  localHistory,
+} from '@/lib/mothership/local/history'
 import { inferLocalTurn } from '@/lib/mothership/local/inference'
-import { recoverLocalTurn } from '@/lib/mothership/local/recovery'
+import { createLocalKnowledgeIndexing } from '@/lib/mothership/local/knowledge'
+import { isLocalRead, recoverLocalTurn } from '@/lib/mothership/local/recovery'
 import { addLocalResourceContext } from '@/lib/mothership/local/resources'
 import { localToolInstructions, localTools, translateLocalTool } from '@/lib/mothership/local/tools'
 import {
@@ -22,7 +27,6 @@ import type {
 import { scopeProviderToolCallEvent } from '@/lib/mothership/request/worker/tool-call-identity'
 
 const MAX_TOOL_CALLS = 64
-const MAX_RESULT_CHARS = 32_000
 
 /** A turn owns its model context. Sim's checkpoint loop owns tool dispatch, permissions and settlement. */
 export async function createLocalTurn(
@@ -63,30 +67,47 @@ export async function createLocalTurn(
   const effort = payload.effort
   let inputTokens = 0
   let outputTokens = 0
-  let calls = recoveryEvents ? await recoverLocalTurn(recoveryEvents, context, messages) : 0
-  const recovering = Boolean(recoveryEvents && calls > 0)
-  if (recovering) {
+  const recovery = recoveryEvents
+    ? await recoverLocalTurn(recoveryEvents, context, messages)
+    : undefined
+  let calls = recovery?.count ?? 0
+  let reconnect = recovery?.reconnect
+  let appendObservations = recovery?.appendObservations
+  if (calls > 0) {
     messages.push({
       role: 'system',
-      content:
-        'This turn was interrupted. Report confirmed results and identify any unfinished steps. Do not retry actions.',
+      content: recovery?.readOnly
+        ? 'This turn was interrupted. Only read-only CLI commands and skills are available. Verify progress and report any unfinished steps. Do not retry actions.'
+        : 'This turn was interrupted after read-only calls. Continue from their results.',
     })
   }
+  const indexing = createLocalKnowledgeIndexing(context, execution)
   const effects: StreamEvent[] = []
   function resume(results: { callId: string; data: unknown; success: boolean }[]) {
+    indexing.observe(results)
     effects.push(...localResourceEvents(results, context))
+    if (appendObservations) {
+      appendObservations()
+      appendObservations = undefined
+      return
+    }
     for (const result of results) {
-      const content = JSON.stringify({ success: result.success, output: result.data })
       messages.push({
         role: 'tool',
         tool_call_id: result.callId,
-        content: truncateAtCodePoint(content, MAX_RESULT_CHARS, '\n[truncated]'),
+        content: formatLocalResult({ success: result.success, output: result.data }),
       })
     }
   }
   return {
     resume,
+    approvalCheckpoint: recovery?.approvalCheckpoint,
     run: async function run(options: OrchestratorOptions): Promise<void> {
+      if (reconnect) {
+        await reconnect(execution, options)
+        reconnect = undefined
+        return
+      }
       const dispatch = async (frame: StreamEvent) => {
         options.abortSignal?.throwIfAborted()
         await options.assertControllerOwnership?.()
@@ -107,7 +128,16 @@ export async function createLocalTurn(
         localModel,
         messages,
         maxCalls: MAX_TOOL_CALLS,
-        tools: planning || recovering || calls >= MAX_TOOL_CALLS ? [] : localTools,
+        tools:
+          planning || calls >= MAX_TOOL_CALLS
+            ? []
+            : recovery?.readOnly
+              ? localTools.filter(
+                  (tool) =>
+                    tool.type === 'function' &&
+                    ['sim_cli', 'load_skill'].includes(tool.function.name)
+                )
+              : localTools,
         effort:
           effort === 'low' || effort === 'medium' || effort === 'high' || effort === 'xhigh'
             ? effort
@@ -138,13 +168,7 @@ export async function createLocalTurn(
         })
         return
       }
-      if (
-        planning ||
-        recovering ||
-        calls >= MAX_TOOL_CALLS ||
-        !context.executionId ||
-        !context.runId
-      )
+      if (planning || calls >= MAX_TOOL_CALLS || !context.executionId || !context.runId)
         throw new Error('Local Chat cannot dispatch further tools for this turn')
       const tools = response.toolCalls.map((call) => ({
         id: generateId(),
@@ -207,6 +231,19 @@ export async function createLocalTurn(
             payload: { ...identity, phase: 'result', success: true, output: tool.content },
           })
           resume([{ callId: id, success: true, data: tool.content }])
+          continue
+        }
+        if (tool.name === 'sim_cli') await indexing.waitForRead(tool.params, options)
+        if (recovery?.readOnly && !(await isLocalRead(tool.name, tool.params))) {
+          resume([
+            {
+              callId: id,
+              success: false,
+              data: {
+                error: 'Only read-only commands are available after recovery. No action was taken.',
+              },
+            },
+          ])
           continue
         }
         pendingToolCallIds.push(id)

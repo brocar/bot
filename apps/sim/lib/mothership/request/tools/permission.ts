@@ -127,7 +127,8 @@ export function toolCallNeedsApproval(
   return executableName === 'sim_cli' && cliCommandToolName(args?.request) !== toolName
 }
 
-function skipOutput(toolName: string) {
+/** A durable decline has the same model observation even if its result frame was lost. */
+export function skipOutput(toolName: string) {
   return {
     skipped: true,
     reason: 'user_declined',
@@ -240,7 +241,8 @@ export function runGatedToolExecution(
    * False when the row this call would render on is hidden. Consent cannot be
    * asked for, so the call is refused instead of silently run or left to hang.
    */
-  canPrompt = true
+  canPrompt = true,
+  permissionExpiresAt?: number
 ): Promise<AsyncCompletionSignal> {
   toolCall.status = 'awaiting_approval'
 
@@ -277,18 +279,24 @@ export function runGatedToolExecution(
       }
 
       // No prompt opens once it is too late to start the call, and an answer after that is not honored.
-      const answer = toolStartWindowClosed(toolCall.deadlineAt, Date.now())
+      const expired = () =>
+        toolStartWindowClosed(toolCall.deadlineAt, Date.now()) ||
+        toolDeadlinePassed(permissionExpiresAt, Date.now())
+      const answer = expired()
         ? null
         : await waitForToolPermissionDecision(
             toolCallId,
             capToToolDeadline(
               PERMISSION_WAIT_TIMEOUT_MS,
-              lastToolStartAt(toolCall.deadlineAt),
+              Math.min(
+                lastToolStartAt(toolCall.deadlineAt) ?? Number.POSITIVE_INFINITY,
+                permissionExpiresAt ?? Number.POSITIVE_INFINITY
+              ),
               Date.now()
             ),
             options.abortSignal
           )
-      const decision = toolStartWindowClosed(toolCall.deadlineAt, Date.now()) ? null : answer
+      const decision = expired() ? null : answer
 
       if (!decision) {
         // Timed out or the turn was stopped. Fail the call rather than running

@@ -100,6 +100,7 @@ import {
   type MothershipResource,
 } from '@/lib/mothership/resources/types'
 import { ChatSurfaceProvider } from '@/app/workspace/[workspaceId]/home/components/chat-surface-context'
+import { ToolPermissionCard } from '@/app/workspace/[workspaceId]/home/components/message-content/components/agent-group/tool-permission-card'
 import { collectCitedMessageSources } from '@/app/workspace/[workspaceId]/home/components/message-content/message-sources'
 import { EffortSelector } from '@/app/workspace/[workspaceId]/home/components/user-input/components/effort-selector'
 import {
@@ -612,6 +613,29 @@ function renderStrictModeHandoffConsumer(): void {
       </StrictMode>
     )
   })
+}
+
+function mountPermissionCards(chatId: string, ...ids: string[]) {
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  mountedRoots.push(root)
+  act(() =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <ChatSurfaceProvider chatId={chatId}>
+          {ids.map((id) => (
+            <ToolPermissionCard
+              key={id}
+              toolCallId={id}
+              toolName='run_code'
+              displayTitle='Run code'
+            />
+          ))}
+        </ChatSurfaceProvider>
+      </QueryClientProvider>
+    )
+  )
+  return container
 }
 
 /** Every queued message across all chat keys, flattened. */
@@ -1495,9 +1519,11 @@ describe('useChat remount send recovery', () => {
     expect(fetch.mock.calls.some(([input]) => String(input).includes('/stream'))).toBe(false)
   })
 
-  it.each(['initial', 'tail'] as const)(
+  it.each(['initial', 'tail', 'approval'] as const)(
     'recovers a silent %s connection after a tool group without refresh or resending',
     async (connection) => {
+      const awaitingApproval = connection === 'approval'
+      let delayedResult: MothershipStreamV1EventEnvelope | undefined
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       let unmount: (() => void) | undefined
       try {
@@ -1540,6 +1566,7 @@ describe('useChat remount send recovery', () => {
                   mode: 'sync',
                   toolName: 'run_code',
                   toolCallId: 'finished-tool',
+                  status: awaitingApproval ? 'awaiting_approval' : undefined,
                   arguments: { code: 'return 1' },
                 },
               },
@@ -1558,6 +1585,7 @@ describe('useChat remount send recovery', () => {
                 },
               },
             ]
+            if (awaitingApproval) delayedResult = events.pop()
             return new Response(
               new ReadableStream<Uint8Array>({
                 start(controller) {
@@ -1581,11 +1609,13 @@ describe('useChat remount send recovery', () => {
             const params = new URL(url, 'https://sim.test').searchParams
             if (params.get('batch') === 'true') {
               cursors.push(params.get('after') ?? '')
-              recovered = connection === 'initial' || tailReads > 0
+              recovered = connection !== 'tail' || tailReads > 0
+              const events = recovered ? [{ eventId: 3, streamId, event: textEvent() }] : []
+              if (delayedResult) events.unshift({ eventId: 2, streamId, event: delayedResult })
               return Response.json({
                 success: true,
                 status: 'streaming',
-                events: recovered ? [{ eventId: 3, streamId, event: textEvent() }] : [],
+                events,
               })
             }
             tailReads++
@@ -1602,15 +1632,32 @@ describe('useChat remount send recovery', () => {
           void getResult().sendMessage('Keep working')
         })
         await act(async () => vi.advanceTimersByTimeAsync(0))
-        expect(
+        const toolStatus = () =>
           getResult()
             .messages.flatMap((message) => message.contentBlocks ?? [])
             .find((block) => block.toolCall?.id === 'finished-tool')?.toolCall?.status
-        ).toBe('success')
+        expect(toolStatus()).toBe(awaitingApproval ? 'awaiting_approval' : 'success')
+        if (awaitingApproval) {
+          const cards = mountPermissionCards(history.id, 'finished-tool', 'expired')
+          const other = mountPermissionCards('another-chat', 'unrelated')
+          mockRequestJson
+            .mockResolvedValueOnce({
+              success: true,
+              results: [{ toolCallId: 'finished-tool', decision: 'allow', applied: true }],
+            })
+            .mockResolvedValue({ chat: { ...history, activeStreamId: streamId } })
+          const allowAll = Array.from(cards.querySelectorAll('button')).find(
+            (button) => button.textContent === 'Allow all'
+          )
+          await act(async () => allowAll?.click())
+          expect(cards.querySelector('button')).toBeNull()
+          expect(other.querySelector('button')?.disabled).toBe(false)
+        }
         expect(recovered).toBe(false)
-        await act(async () => vi.advanceTimersByTimeAsync(45_000))
+        await act(async () => vi.advanceTimersByTimeAsync(awaitingApproval ? 15_000 : 45_000))
         expect(recovered).toBe(true)
-        expect(cursors.every((cursor) => cursor === '2')).toBe(true)
+        expect(toolStatus()).toBe('success')
+        expect(cursors.every((cursor) => cursor === (awaitingApproval ? '1' : '2'))).toBe(true)
         expect(cancelled).toHaveBeenCalledTimes(1)
         expect(
           getResult()
