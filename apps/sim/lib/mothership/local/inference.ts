@@ -14,7 +14,7 @@ const MAX_RESPONSE_CHARS = 256_000
 interface LocalTurnRequest {
   workspaceId: string
   localModel?: string
-  remainingCalls: number
+  maxCalls: number
   messages: ChatCompletionMessageParam[]
   tools: ChatCompletionTool[]
   effort?: 'low' | 'medium' | 'high' | 'xhigh'
@@ -43,7 +43,7 @@ export async function inferLocalTurn({
   localModel,
   messages,
   tools,
-  remainingCalls,
+  maxCalls,
   effort,
   signal,
   onText,
@@ -91,7 +91,7 @@ export async function inferLocalTurn({
       for (const delta of choice.delta?.tool_calls ?? []) {
         const index = delta.index ?? 0
         chars += (delta.function?.name?.length ?? 0) + (delta.function?.arguments?.length ?? 0)
-        if (chars > MAX_RESPONSE_CHARS || (!calls.has(index) && calls.size >= remainingCalls))
+        if (chars > MAX_RESPONSE_CHARS || (!calls.has(index) && calls.size >= maxCalls))
           throw new Error('Local Chat tool calls exceeded their size limit')
         const call = calls.get(index) ?? { name: '', arguments: '' }
         call.name += delta.function?.name ?? ''

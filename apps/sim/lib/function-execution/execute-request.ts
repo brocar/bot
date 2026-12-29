@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server'
 import type { ParsedFunctionExecuteBody } from '@/lib/api/contracts'
 import {
   isHosted,
+  isLocalAgentEnabled,
   isMothershipSandboxEnabled,
   isRemoteSandboxEnabled,
 } from '@/lib/core/config/env-flags'
@@ -2445,12 +2446,21 @@ export async function executeFunctionRequest(
         { status: 503 }
       )
     }
-    if (
-      !workerTarget &&
-      usesMothershipSandbox &&
-      !selectedSandboxId &&
-      !isMothershipSandboxEnabled
-    ) {
+    const admittedChatOwner = activeSandboxChatOwner()
+    const needsChatSandbox = usesMothershipSandbox && !workerTarget && !selectedSandboxId
+    // Standalone local Chat can compute a return value in Sim's existing JS isolate. Never
+    // retry a configured provider on another target or give the isolate a workbench session.
+    const isolateChat =
+      needsChatSandbox &&
+      !isMothershipSandboxEnabled &&
+      isLocalAgentEnabled &&
+      !workflowId &&
+      Boolean(workspaceId) &&
+      admittedChatOwner?.userId === auth.attributedUserId &&
+      admittedChatOwner.workspaceId === workspaceId &&
+      language === CodeLanguage.JavaScript &&
+      Object.keys(rawEnvVars).length === 0
+    if (needsChatSandbox && !isMothershipSandboxEnabled && !isolateChat) {
       return NextResponse.json(
         { success: false, error: 'Mothership code sandbox is not configured' },
         { status: 503 }
@@ -2477,9 +2487,9 @@ export async function executeFunctionRequest(
     // `environmentVariables[...]` dict narrow together — filtering only the dict
     // would leave `{{OTHER_SECRET}}` resolving, which is a hole, not a scope.
     const envVars = scopeEnvironmentVariables(rawEnvVars, secretScope, mountedSecrets)
-    const admittedChatOwner = activeSandboxChatOwner()
     const admittedSession =
       usesMothershipSandbox &&
+      !isolateChat &&
       !selectedSandboxId &&
       sandboxSessionKey &&
       (workspaceId || admittedChatOwner?.organizationId)
@@ -2750,7 +2760,7 @@ export async function executeFunctionRequest(
      */
     const useRemoteSandbox =
       Boolean(workerTarget) ||
-      usesMothershipSandbox ||
+      (usesMothershipSandbox && !isolateChat) ||
       (remoteSandboxEnabled &&
         !isCustomTool &&
         (lang === CodeLanguage.Shell ||
@@ -3365,9 +3375,13 @@ export async function executeFunctionRequest(
         ownerWeight: 1,
       },
       {
-        brokers: createFunctionRuntimeBrokers(routeContext),
+        brokers: isolateChat ? {} : createFunctionRuntimeBrokers(routeContext),
         signal: executionSignal,
-        fetchPolicy: auth.codeNetwork?.fetchPolicy,
+        fetchPolicy: isolateChat
+          ? async () => {
+              throw new Error('Network access is unavailable in the local Chat JavaScript sandbox')
+            }
+          : auth.codeNetwork?.fetchPolicy,
       }
     )
 
