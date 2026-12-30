@@ -4,6 +4,7 @@ import {
 } from '@sim/testing/mocks/mothership-async-runs.mock'
 import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions'
 import { describe, expect, it, vi } from 'vitest'
+import { translateCli } from '@/lib/mothership/local/cli'
 import { recoverLocalTurn } from '@/lib/mothership/local/recovery'
 import { createStreamingContext } from '@/lib/mothership/request/context/request-context'
 import { restoreStreamingContext } from '@/lib/mothership/request/context/restore'
@@ -112,6 +113,23 @@ describe('local checkpoint takeover', () => {
     })
   })
 
+  it('does not let a different code tool replay opaque recovered effects', async () => {
+    readReceipts.mockResolvedValueOnce([receipt])
+    const { checkDispatch } = await recover(session, call, checkpoint)
+    await expect(checkDispatch('run_code', { code: 'return 1' }, 'repeat')).resolves.toContain(
+      'already completed'
+    )
+  })
+
+  it('does not send a resumed write twice or continue past a lost result', async () => {
+    readReceipts.mockResolvedValueOnce([receipt])
+    const { checkDispatch, settle } = await recover(session, call, checkpoint)
+    const next = translateCli({ args: ['knowledge', 'create', '--name', 'Products'] })
+    await expect(checkDispatch(next.name, next.params, 'first')).resolves.toBeUndefined()
+    await expect(checkDispatch(next.name, next.params, 'duplicate')).resolves.toContain('No action')
+    expect(() => settle('first', false, { error: 'lost' })).toThrow(/confirm/i)
+  })
+
   it.each([{ status: 'running' }, { runId: 'another-run' }])(
     'refuses to infer from a disputed receipt %o even with a success event',
     async (changes) => {
@@ -119,6 +137,74 @@ describe('local checkpoint takeover', () => {
       await expect(recover(session, call, checkpoint, result)).rejects.toThrow('unconfirmed')
     }
   )
+
+  it('continues distinct writes but fences another insert even with rewritten arguments', async () => {
+    const insert = translateCli({
+      args: ['tables', 'rows', 'create', 'tbl_1', '--data', '{"n":1}'],
+    })
+    const toolName = insert.displayName ?? insert.name
+    const output = { exitCode: 0, stdout: '{"id":"row_1"}', stderr: '' }
+    readReceipts.mockResolvedValueOnce([
+      { ...receipt, toolName, executableName: insert.name, args: insert.params, result: output },
+    ])
+    const { messages, checkDispatch } = await recover(
+      session,
+      {
+        ...call,
+        payload: { ...call.payload, toolName, execName: insert.name, arguments: insert.params },
+      },
+      checkpoint
+    )
+    expect(JSON.stringify(messages)).toContain('row_1')
+    const replay = messages[0]
+    const action = replay.role === 'assistant' && replay.tool_calls?.[0]
+    if (!action || action.type !== 'function') throw new Error('Missing replayed action')
+    expect(translateCli(JSON.parse(action.function.arguments)).params).toEqual(insert.params)
+    const next = translateCli({ args: ['knowledge', 'create', '--name', 'Products'] })
+    const retry = translateCli({
+      args: ['tables', 'rows', 'create', 'tbl_1', '--data', '{ "n": 1 }'],
+    })
+    await expect(checkDispatch(next.name, next.params, 'new')).resolves.toBeUndefined()
+    await expect(checkDispatch(retry.name, retry.params, 'retry')).resolves.toContain(
+      'already completed'
+    )
+  })
+
+  it('does not mistake a still-running CLI job for a confirmed write', async () => {
+    const run = translateCli({ args: ['workflows', 'run', 'wf-1'] })
+    const toolName = run.displayName ?? run.name
+    readReceipts.mockResolvedValueOnce([
+      {
+        ...receipt,
+        toolName,
+        executableName: run.name,
+        args: run.params,
+        result: { exitCode: 4, stdout: '{}' },
+      },
+      { ...requested, toolCallId: 'sibling' },
+    ])
+    await expect(
+      recover(
+        session,
+        {
+          ...call,
+          payload: { ...call.payload, toolName, execName: run.name, arguments: run.params },
+        },
+        { ...approval, payload: { ...approval.payload, toolCallId: 'sibling' } },
+        {
+          ...checkpoint,
+          payload: { ...checkpoint.payload, pendingToolCallIds: ['call', 'sibling'] },
+        }
+      )
+    ).rejects.toThrow(/confirm/i)
+  })
+
+  it('requires confirmation rather than replaying a write that failed after dispatch', async () => {
+    readReceipts.mockResolvedValueOnce([
+      { ...receipt, status: 'failed', error: 'lost', result: { error: 'lost' } },
+    ])
+    await expect(recover(session, call, checkpoint)).rejects.toThrow(/confirm the remaining steps/i)
+  })
 
   it('keeps an unanswered prompt parked despite a new auto-allow and cancels on Stop', async () => {
     readReceipts.mockResolvedValueOnce([requested])

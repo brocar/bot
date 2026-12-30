@@ -5,7 +5,7 @@ import { resolveEmbeddedCliCommand } from 'sim/embed'
 import { isTerminalAsyncStatus } from '@/lib/mothership/async-runs/lifecycle'
 import { getAsyncToolCalls } from '@/lib/mothership/async-runs/repository'
 import { PERMISSION_WAIT_TIMEOUT_MS } from '@/lib/mothership/constants'
-import { AgentCliRequest } from '@/lib/mothership/generated/agent-cli'
+import { AgentCliRawResult, AgentCliRequest } from '@/lib/mothership/generated/agent-cli'
 import { LoadSkill, RunCode, RunFunction } from '@/lib/mothership/generated/tool-catalog-v1'
 import { formatLocalResult } from '@/lib/mothership/local/history'
 import { getToolCallUI, registerPendingToolPromise } from '@/lib/mothership/request/handlers/types'
@@ -22,20 +22,33 @@ import type {
 } from '@/lib/mothership/request/types'
 import { isToolHiddenInUi } from '@/lib/mothership/tools/client/hidden-tools'
 
-/** Only commands whose entire operation set is classified as read-only can follow a recovered write. */
-export async function isLocalRead(name: string, args?: Record<string, unknown>): Promise<boolean> {
-  if (name === LoadSkill.id) return true
-  if (name !== 'sim_cli') return false
+function unconfirmed() {
+  return new Error(
+    'Local Chat tool outcome is unconfirmed. Verify what changed and confirm the remaining steps in a new message.'
+  )
+}
+
+/** Fence canonical operations, not model-generated call IDs, CLI aliases or argument spelling. */
+async function writeOperations(name: string, args?: Record<string, unknown>): Promise<string[]> {
+  if (name === RunCode.id || name === RunFunction.id) return ['code']
   const request = AgentCliRequest.safeParse(args?.request)
-  if (!request.success || request.data.invocation.kind !== 'cli') return false
+  if (name !== 'sim_cli' || !request.success || request.data.invocation.kind !== 'cli')
+    throw unconfirmed()
   const command = resolveEmbeddedCliCommand(request.data.invocation.argv)
-  if (command === null) return true
-  if (!command?.operations.length) return false
+  if (command === null) return []
+  if (!command?.operations.length) throw unconfirmed()
   const { resolveOperation } = await import('@/lib/api/mcp/catalog')
+  const writes: string[] = []
   for (const operation of command.operations) {
-    if ('error' in (await resolveOperation(operation, 'read'))) return false
+    if ('error' in (await resolveOperation(operation, 'read'))) writes.push(operation)
   }
-  return true
+  return writes
+}
+
+function confirmWrite(name: string, output: unknown) {
+  if (name !== 'sim_cli') return
+  const result = AgentCliRawResult.safeParse(output)
+  if (!result.success || result.data.exitCode !== 0 || result.data.sinkError) throw unconfirmed()
 }
 
 /** Validate the entire replay before handing any outstanding approvals to the authorized loop. */
@@ -93,7 +106,9 @@ export async function recoverLocalTurn(
     }
   }
   if (pending.size)
-    throw new Error('Interrupted local Chat checkpoint. Verify actions before retrying.')
+    throw new Error(
+      'Interrupted local Chat checkpoint. Verify changes and confirm the remaining steps in a new message.'
+    )
   if (text) throw new Error('Local Chat cannot safely regenerate a partial response.')
   if (calls.size !== context.toolCalls.size || context.errors.length) {
     throw new Error('Incomplete local Chat replay')
@@ -105,8 +120,7 @@ export async function recoverLocalTurn(
   const receipts = new Map((await getAsyncToolCalls(asyncIds)).map((row) => [row.toolCallId, row]))
   const approvals: { tool: ToolCallState; expiresAt: number }[] = []
   let readOnly = false
-  const unconfirmed = () =>
-    new Error('Local Chat tool outcome is unconfirmed. Verify actions before retrying.')
+  const writes = new Set<string>()
   for (const [id, { call }] of calls) {
     const tool = context.toolCalls.get(id)
     if (!tool || tool.name !== call.toolName) throw new Error('Incomplete local Chat replay')
@@ -131,6 +145,8 @@ export async function recoverLocalTurn(
     )
       throw unconfirmed()
     tool.execName = name
+    const operations = await writeOperations(name, call.arguments)
+    for (const operation of operations) writes.add(operation)
     if (row.status === 'pending') {
       const ui = getToolCallUI(call)
       if (
@@ -149,8 +165,8 @@ export async function recoverLocalTurn(
         (tool.result && !(row.permissionDecision === 'skip' && tool.status === 'skipped'))
       )
         throw unconfirmed()
-      readOnly = true
       if (row.permissionDecision === 'skip') {
+        readOnly = true
         setTerminalToolCallState(tool, { status: 'skipped', output: skipOutput(tool.name) })
         continue
       }
@@ -170,7 +186,10 @@ export async function recoverLocalTurn(
       (tool.result && tool.status !== (row.status === 'completed' ? 'success' : 'error'))
     )
       throw unconfirmed()
-    readOnly ||= !(await isLocalRead(name, call.arguments))
+    if (operations.length) {
+      if (row.status !== 'completed' || row.error) throw unconfirmed()
+      confirmWrite(name, row.result)
+    }
     setTerminalToolCallState(tool, {
       status: row.status === 'completed' ? 'success' : 'error',
       output: row.result,
@@ -179,9 +198,18 @@ export async function recoverLocalTurn(
   }
 
   function appendObservations() {
+    for (const { tool } of approvals) {
+      if (tool.status === 'skipped') readOnly = true
+      else {
+        if (tool.status !== 'success' || !tool.result?.success) throw unconfirmed()
+        confirmWrite(tool.execName ?? tool.name, tool.result.output)
+      }
+    }
     for (const [id, { call, text }] of calls) {
       const tool = context.toolCalls.get(id)
       if (!tool?.result) throw new Error('Incomplete local Chat tool result')
+      const name = call.execName ?? call.toolName
+      const args = name === 'sim_cli' ? { args: call.arguments?.args } : call.arguments
       const callId = generateId()
       messages.push(
         {
@@ -192,8 +220,8 @@ export async function recoverLocalTurn(
               id: callId,
               type: 'function',
               function: {
-                name: call.execName ?? call.toolName,
-                arguments: JSON.stringify(call.arguments ?? {}),
+                name,
+                arguments: JSON.stringify(args ?? {}),
               },
             },
           ],
@@ -202,9 +230,32 @@ export async function recoverLocalTurn(
       )
     }
   }
+
+  const outstanding = new Map<string, string>()
+  async function checkDispatch(name: string, args: Record<string, unknown>, id: string) {
+    if (!calls.size) return
+    const operations = await writeOperations(name, args)
+    if (!operations.length) return
+    if (readOnly) return 'A tool was declined. Only reads are available. No action was taken.'
+    if (operations.some((operation) => writes.has(operation))) {
+      return 'This operation already completed or is in progress. No action was taken. Do not retry it. Ask the user to confirm any additional work of this kind in a new message.'
+    }
+    // Reserve before dispatch so sibling calls in the same model response cannot race.
+    for (const operation of operations) writes.add(operation)
+    outstanding.set(id, name)
+  }
+
+  function settle(id: string, success: boolean, output: unknown) {
+    const name = outstanding.get(id)
+    if (!name) return
+    outstanding.delete(id)
+    if (!success || output == null) throw unconfirmed()
+    confirmWrite(name, output)
+  }
+
   if (!approvals.length || !checkpoint) {
     appendObservations()
-    return { count: calls.size, readOnly }
+    return { count: calls.size, checkDispatch, settle, readOnly }
   }
   const approvalCheckpoint = {
     ...checkpoint,
@@ -212,7 +263,11 @@ export async function recoverLocalTurn(
   }
   return {
     count: calls.size,
-    readOnly,
+    checkDispatch,
+    settle,
+    get readOnly() {
+      return readOnly
+    },
     approvalCheckpoint,
     appendObservations,
     async reconnect(execution: ExecutionContext, options: OrchestratorOptions) {

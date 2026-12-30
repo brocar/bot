@@ -11,7 +11,7 @@ import {
 } from '@/lib/mothership/local/history'
 import { inferLocalTurn } from '@/lib/mothership/local/inference'
 import { createLocalKnowledgeIndexing } from '@/lib/mothership/local/knowledge'
-import { isLocalRead, recoverLocalTurn } from '@/lib/mothership/local/recovery'
+import { recoverLocalTurn } from '@/lib/mothership/local/recovery'
 import { addLocalResourceContext } from '@/lib/mothership/local/resources'
 import { localToolInstructions, localTools, translateLocalTool } from '@/lib/mothership/local/tools'
 import {
@@ -73,14 +73,7 @@ export async function createLocalTurn(
   let calls = recovery?.count ?? 0
   let reconnect = recovery?.reconnect
   let appendObservations = recovery?.appendObservations
-  if (calls > 0) {
-    messages.push({
-      role: 'system',
-      content: recovery?.readOnly
-        ? 'This turn was interrupted. Only read-only CLI commands and skills are available. Verify progress and report any unfinished steps. Do not retry actions.'
-        : 'This turn was interrupted after read-only calls. Continue from their results.',
-    })
-  }
+  let resumed = false
   const indexing = createLocalKnowledgeIndexing(context, execution)
   const effects: StreamEvent[] = []
   function resume(results: { callId: string; data: unknown; success: boolean }[]) {
@@ -92,6 +85,7 @@ export async function createLocalTurn(
       return
     }
     for (const result of results) {
+      recovery?.settle(result.callId, result.success, result.data)
       messages.push({
         role: 'tool',
         tool_call_id: result.callId,
@@ -121,6 +115,15 @@ export async function createLocalTurn(
         await options.assertControllerOwnership?.()
         await applyStreamEvent(event, context, execution, options)
         await options.onEvent?.(event)
+      }
+      if (recovery?.count && !resumed) {
+        resumed = true
+        messages.push({
+          role: 'system',
+          content: recovery.readOnly
+            ? 'A tool was declined. Only read-only CLI commands and skills are available. Report unfinished steps.'
+            : 'Continue the interrupted task from the recorded results and resource IDs. Execute only outstanding steps. Never repeat a completed operation or use another tool to bypass a blocked operation. If unsure, stop and ask the user to confirm.',
+        })
       }
       compactLocalContext(messages)
       const response = await inferLocalTurn({
@@ -233,19 +236,12 @@ export async function createLocalTurn(
           resume([{ callId: id, success: true, data: tool.content }])
           continue
         }
-        if (tool.name === 'sim_cli') await indexing.waitForRead(tool.params, options)
-        if (recovery?.readOnly && !(await isLocalRead(tool.name, tool.params))) {
-          resume([
-            {
-              callId: id,
-              success: false,
-              data: {
-                error: 'Only read-only commands are available after recovery. No action was taken.',
-              },
-            },
-          ])
+        const blocked = await recovery?.checkDispatch(tool.name, tool.params, id)
+        if (blocked) {
+          resume([{ callId: id, success: false, data: { error: blocked } }])
           continue
         }
+        if (tool.name === 'sim_cli') await indexing.waitForRead(tool.params, options)
         pendingToolCallIds.push(id)
         await dispatch({
           type: 'tool',
