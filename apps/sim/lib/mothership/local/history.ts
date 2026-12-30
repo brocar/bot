@@ -8,7 +8,7 @@ import { CREDENTIAL_SUBMISSION_PREFIX } from '@/lib/mothership/chat/credential-s
 import { getAccessibleCopilotChatWithMessages } from '@/lib/mothership/chat/lifecycle'
 import type { ToolCallStateResult } from '@/lib/mothership/request/types'
 
-const MAX_HISTORY_CHARS = 32_000
+const MAX_HISTORY_CHARS = 64_000
 const RECENT_TOOL_CHARS = 64_000
 const MAX_RESULT_CHARS = 32_000
 
@@ -123,12 +123,15 @@ export async function localHistory(input: {
     if (!isRecordLike(row) || row.origin != null || row.id === input.messageId) continue
     const { role, content } = row
     if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string') continue
-    if (content.length > remaining) break
+    if (content.length > MAX_HISTORY_CHARS) continue
     const text = replayText(role, content)
     if (!text) continue
-    if (text.length > remaining) break
-    history.push({ role, content: text })
-    remaining -= text.length
+    // Reserve room for earlier instructions and corrections in the bounded transcript page.
+    const limit = remaining - Math.min(index * 512, Math.floor(remaining / 2))
+    if (limit < 64) break
+    const excerpt = compactObservation(text, limit)
+    history.push({ role, content: excerpt })
+    remaining -= excerpt.length
   }
   return history.reverse()
 }
