@@ -23,6 +23,7 @@ import {
   Home,
   Integration,
   Key,
+  ListChecks,
   Pencil,
   Play,
   Plus,
@@ -287,6 +288,12 @@ function SearchModalContent({
           icon: Hammer,
           href: `/workspace/${workspaceId}/skills`,
           hidden: permissionConfig.hideIntegrationsTab,
+        },
+        {
+          id: 'issues',
+          name: 'Issues',
+          icon: ListChecks,
+          href: `/workspace/${workspaceId}/issues`,
         },
         {
           id: 'tables',

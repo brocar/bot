@@ -1,0 +1,11 @@
+{
+  "namespace": "issues",
+  "methods": {
+    "issues_comment": "addComment",
+    "issues_create": "createIssue",
+    "issues_delete": "deleteIssue",
+    "issues_get": "getIssue",
+    "issues_list": "listIssues",
+    "issues_update": "updateIssue"
+  }
+}

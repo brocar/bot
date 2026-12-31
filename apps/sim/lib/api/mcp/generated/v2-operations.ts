@@ -107,6 +107,14 @@ import {
   v2UpsertFileShareContract,
 } from '@/lib/api/contracts/v2/files'
 import {
+  v2AddIssueCommentContract,
+  v2CreateIssueContract,
+  v2DeleteIssueContract,
+  v2GetIssueContract,
+  v2ListIssuesContract,
+  v2UpdateIssueContract,
+} from '@/lib/api/contracts/v2/issues'
+import {
   v2AbortKnowledgeDocumentUploadContract,
   v2AddWorkspaceFilesToKnowledgeBaseContract,
   v2BulkUpdateKnowledgeDocumentsContract,
@@ -472,6 +480,14 @@ export const V2_MCP_OPERATIONS = {
         (route) => route.POST
       ),
   },
+  addIssueComment: {
+    contract: v2AddIssueCommentContract,
+    summary: 'Add issue comment',
+    description:
+      'Add a comment to an issue. Repeating the request adds another comment.\n\nOAuth scope: `api:write`.',
+    handler: () =>
+      import('@/app/api/v2/issues/[number]/comments/route').then((route) => route.POST),
+  },
   addOrganizationDomain: {
     contract: v2AddOrganizationDomainContract,
     summary: 'Add organization domain',
@@ -806,6 +822,13 @@ export const V2_MCP_OPERATIONS = {
       'Create signed URLs for a bounded set of multipart upload part numbers.\n\nOAuth scope: `api:write`.',
     handler: () =>
       import('@/app/api/v2/files/uploads/[uploadId]/parts/route').then((route) => route.POST),
+  },
+  createIssue: {
+    contract: v2CreateIssueContract,
+    summary: 'Create issue',
+    description:
+      'Create a workspace issue. Set `parentNumber` to create a child issue.\n\nOAuth scope: `api:write`.',
+    handler: () => import('@/app/api/v2/issues/route').then((route) => route.POST),
   },
   createKnowledgeBase: {
     contract: v2CreateKnowledgeBaseContract,
@@ -1154,6 +1177,13 @@ export const V2_MCP_OPERATIONS = {
       'Permanently remove an earlier version from history and schedule deletion of its stored content. Storage cleanup may retry in the background. The current version returns `409`; revert to another version first. A version that does not exist returns `404`.\n\nOAuth scope: `api:write`.',
     handler: () =>
       import('@/app/api/v2/files/[fileId]/versions/[version]/route').then((route) => route.DELETE),
+  },
+  deleteIssue: {
+    contract: v2DeleteIssueContract,
+    summary: 'Delete issue',
+    description:
+      'Delete an issue. Its direct children become top-level issues.\n\nOAuth scope: `api:write`.',
+    handler: () => import('@/app/api/v2/issues/[number]/route').then((route) => route.DELETE),
   },
   deleteKnowledgeBase: {
     contract: v2DeleteKnowledgeBaseContract,
@@ -1553,6 +1583,13 @@ export const V2_MCP_OPERATIONS = {
       'Get one version of a file. A version removed by retention, or one that never existed, returns `404`.\n\nOAuth scope: `api:read`.',
     handler: () =>
       import('@/app/api/v2/files/[fileId]/versions/[version]/route').then((route) => route.GET),
+  },
+  getIssue: {
+    contract: v2GetIssueContract,
+    summary: 'Get issue',
+    description:
+      'Get an issue with its children, labels, recent comments and activity. Check `commentsTruncated` and `activityTruncated` for omitted history.\n\nOAuth scope: `api:read`.',
+    handler: () => import('@/app/api/v2/issues/[number]/route').then((route) => route.GET),
   },
   getKnowledgeBase: {
     contract: v2GetKnowledgeBaseContract,
@@ -2218,6 +2255,13 @@ export const V2_MCP_OPERATIONS = {
     description:
       'List the versions of a file, newest first by default. Each write that changes the bytes records one; identical rewrites do not. Collaborative edits, and repeated workflow writes by one author, fold into a version under ten minutes old and written in the last five. Renames and moves are not versions. Retention removes older versions by age and plan but keeps the newest ten, so numbers can have gaps.\n\nOAuth scope: `api:read`.',
     handler: () => import('@/app/api/v2/files/[fileId]/versions/route').then((route) => route.GET),
+  },
+  listIssues: {
+    contract: v2ListIssuesContract,
+    summary: 'List issues and workspace labels',
+    description:
+      'List matching issues, including child issues, most recently updated first. Increment `page` while `hasMore` is true. Labels include the full workspace catalog even when no issues match.\n\nOAuth scope: `api:read`.',
+    handler: () => import('@/app/api/v2/issues/route').then((route) => route.GET),
   },
   listKnowledgeBases: {
     contract: v2ListKnowledgeBasesContract,
@@ -3348,6 +3392,13 @@ export const V2_MCP_OPERATIONS = {
     description:
       'Replace the complete contents of an existing file from UTF-8 or base64 input. A stale `expectedRevision`, or a write that raced this one, returns `409`; re-read before retrying.\n\nOAuth scope: `api:write`.',
     handler: () => import('@/app/api/v2/files/[fileId]/content/route').then((route) => route.PUT),
+  },
+  updateIssue: {
+    contract: v2UpdateIssueContract,
+    summary: 'Update issue',
+    description:
+      'Update one or more issue fields. Omitted fields remain unchanged. Set nullable fields to null to clear them, or send an empty `labelIds` array to remove all labels.\n\nOAuth scope: `api:write`.',
+    handler: () => import('@/app/api/v2/issues/[number]/route').then((route) => route.PATCH),
   },
   updateKnowledgeBase: {
     contract: v2UpdateKnowledgeBaseContract,

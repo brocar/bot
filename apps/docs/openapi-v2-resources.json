@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Sim API v2 — resources",
-    "description": "Version 2 of the Sim REST API for workspace metadata, members, MCP servers, skills, custom tools, sandboxes, credentials, write-only secrets, organization permission groups, and the block, tool, and connector-type catalogs.",
+    "description": "Version 2 of the Sim REST API for workspace metadata, members, issues, MCP servers, skills, custom tools, sandboxes, credentials, write-only secrets, organization permission groups, and the block, tool, and connector-type catalogs.",
     "version": "2.0.0",
     "contact": {
       "name": "Sim Support",
@@ -44,6 +44,10 @@
     {
       "name": "Workspaces",
       "description": "Read workspace metadata and its effective member roster."
+    },
+    {
+      "name": "Issues",
+      "description": "Manage workspace issues, child issues, and comments."
     },
     {
       "name": "MCP Servers",
@@ -20219,6 +20223,635 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v2/issues": {
+      "get": {
+        "operationId": "listIssues",
+        "summary": "List issues and workspace labels",
+        "description": "List matching issues, including child issues, most recently updated first. Increment `page` while `hasMore` is true. Labels include the full workspace catalog even when no issues match.\n\nOAuth scope: `api:read`.",
+        "x-sim-operation": "issues.list",
+        "x-oauth-scope": "api:read",
+        "tags": ["Issues"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "oauthBearer": ["api:read"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": true,
+            "description": "Workspace that owns the issues.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Workspace that owns the issues."
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Search by title or issue number, such as #42.",
+            "schema": {
+              "description": "Search by title or issue number, such as #42.",
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter by issue status.",
+            "schema": {
+              "description": "Filter by issue status.",
+              "type": "string",
+              "enum": ["open", "in_progress", "done"]
+            }
+          },
+          {
+            "name": "assigneeId",
+            "in": "query",
+            "required": false,
+            "description": "Filter by the assigned workspace member’s user ID.",
+            "schema": {
+              "description": "Filter by the assigned workspace member’s user ID.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "labelId",
+            "in": "query",
+            "required": false,
+            "description": "Filter by a label ID from List issues.",
+            "schema": {
+              "description": "Filter by a label ID from List issues.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Page number, starting at 1.",
+            "schema": {
+              "description": "Page number, starting at 1.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum issues to return per page. Must be a whole number from 1 to 100. Defaults to 50.",
+            "schema": {
+              "default": 50,
+              "description": "Maximum issues to return per page. Must be a whole number from 1 to 100. Defaults to 50.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Issue board and workspace labels.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListIssuesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createIssue",
+        "summary": "Create issue",
+        "description": "Create a workspace issue. Set `parentNumber` to create a child issue.\n\nOAuth scope: `api:write`.",
+        "x-sim-operation": "issues.create",
+        "x-oauth-scope": "api:write",
+        "tags": ["Issues"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "oauthBearer": ["api:write"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": true,
+            "description": "Workspace that owns the issues.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Workspace that owns the issues."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Initial issue fields.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIssueBody"
+              },
+              "examples": {
+                "example1": {
+                  "summary": "Request example 1",
+                  "value": {
+                    "title": "Review release notes",
+                    "priority": "high"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created issue.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateIssueResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v2/issues/{number}": {
+      "get": {
+        "operationId": "getIssue",
+        "summary": "Get issue",
+        "description": "Get an issue with its children, labels, recent comments and activity. Check `commentsTruncated` and `activityTruncated` for omitted history.\n\nOAuth scope: `api:read`.",
+        "x-sim-operation": "issues.get",
+        "x-oauth-scope": "api:read",
+        "tags": ["Issues"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "oauthBearer": ["api:read"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Issue number in the workspace, without the # prefix.",
+            "schema": {
+              "description": "Issue number in the workspace, without the # prefix.",
+              "type": "number"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": true,
+            "description": "Workspace that owns the issues.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Workspace that owns the issues."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Issue details and recent history.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetIssueResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateIssue",
+        "summary": "Update issue",
+        "description": "Update one or more issue fields. Omitted fields remain unchanged. Set nullable fields to null to clear them, or send an empty `labelIds` array to remove all labels.\n\nOAuth scope: `api:write`.",
+        "x-sim-operation": "issues.update",
+        "x-oauth-scope": "api:write",
+        "tags": ["Issues"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "oauthBearer": ["api:write"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Issue number in the workspace, without the # prefix.",
+            "schema": {
+              "description": "Issue number in the workspace, without the # prefix.",
+              "type": "number"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": true,
+            "description": "Workspace that owns the issues.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Workspace that owns the issues."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Fields to change.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIssueBody"
+              },
+              "examples": {
+                "example1": {
+                  "summary": "Request example 1",
+                  "value": {
+                    "status": "done"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated issue.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateIssueResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteIssue",
+        "summary": "Delete issue",
+        "description": "Delete an issue. Its direct children become top-level issues.\n\nOAuth scope: `api:write`.",
+        "x-sim-operation": "issues.delete",
+        "x-oauth-scope": "api:write",
+        "tags": ["Issues"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "oauthBearer": ["api:write"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Issue number in the workspace, without the # prefix.",
+            "schema": {
+              "description": "Issue number in the workspace, without the # prefix.",
+              "type": "number"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": true,
+            "description": "Workspace that owns the issues.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Workspace that owns the issues."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion confirmation.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteIssueResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v2/issues/{number}/comments": {
+      "post": {
+        "operationId": "addIssueComment",
+        "summary": "Add issue comment",
+        "description": "Add a comment to an issue. Repeating the request adds another comment.\n\nOAuth scope: `api:write`.",
+        "x-sim-operation": "issues.comments.create",
+        "x-oauth-scope": "api:write",
+        "tags": ["Issues"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "oauthBearer": ["api:write"]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "description": "Issue number in the workspace, without the # prefix.",
+            "schema": {
+              "description": "Issue number in the workspace, without the # prefix.",
+              "type": "number"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": true,
+            "description": "Workspace that owns the issues.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Workspace that owns the issues."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Comment to add.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddIssueCommentBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created comment.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddIssueCommentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -47230,6 +47863,1209 @@
             }
           }
         ]
+      },
+      "ListIssuesResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "issues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500,
+                      "description": "Issue title."
+                    },
+                    "description": {
+                      "description": "Issue description.",
+                      "type": "string",
+                      "maxLength": 50000
+                    },
+                    "status": {
+                      "description": "Issue status.",
+                      "type": "string",
+                      "enum": ["open", "in_progress", "done"]
+                    },
+                    "priority": {
+                      "description": "Issue priority: low, medium, high, urgent, or null for none.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["low", "medium", "high", "urgent"]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "assigneeId": {
+                      "description": "Workspace member’s user ID, or null for unassigned.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "labelIds": {
+                      "description": "Complete set of label IDs from List issues.",
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      }
+                    },
+                    "dueDate": {
+                      "description": "Due date in YYYY-MM-DD format, or null for none.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "parentNumber": {
+                      "description": "Parent issue number, or null for a top-level issue.",
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 2147483647
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "description": "Issue ID."
+                    },
+                    "number": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 2147483647,
+                      "description": "Issue number within the workspace."
+                    },
+                    "creatorId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Creator’s user ID, if available."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "description": "Time the issue was created."
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "description": "Time the issue was last updated."
+                    },
+                    "childCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "Number of child issues."
+                    },
+                    "completedChildCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "Number of completed child issues."
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "description",
+                    "status",
+                    "priority",
+                    "assigneeId",
+                    "labelIds",
+                    "dueDate",
+                    "parentNumber",
+                    "id",
+                    "number",
+                    "creatorId",
+                    "createdAt",
+                    "updatedAt",
+                    "childCount",
+                    "completedChildCount"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Matching issues, including child issues."
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "description": "Label name."
+                    },
+                    "color": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-f]{6}$",
+                      "description": "Label color in #RRGGBB format."
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "description": "Label ID."
+                    }
+                  },
+                  "required": ["name", "color", "id"],
+                  "additionalProperties": false
+                },
+                "description": "All issue labels in the workspace."
+              },
+              "hasMore": {
+                "type": "boolean",
+                "description": "Whether another page of matching issues is available."
+              }
+            },
+            "required": ["issues", "labels", "hasMore"],
+            "additionalProperties": false,
+            "description": "Response data."
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "List issues response",
+        "description": "One page of issues and all workspace labels."
+      },
+      "CreateIssueResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "Issue title."
+              },
+              "description": {
+                "description": "Issue description.",
+                "type": "string",
+                "maxLength": 50000
+              },
+              "status": {
+                "description": "Issue status.",
+                "type": "string",
+                "enum": ["open", "in_progress", "done"]
+              },
+              "priority": {
+                "description": "Issue priority: low, medium, high, urgent, or null for none.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "urgent"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "assigneeId": {
+                "description": "Workspace member’s user ID, or null for unassigned.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "labelIds": {
+                "description": "Complete set of label IDs from List issues.",
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "dueDate": {
+                "description": "Due date in YYYY-MM-DD format, or null for none.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "parentNumber": {
+                "description": "Parent issue number, or null for a top-level issue.",
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255,
+                "description": "Issue ID."
+              },
+              "number": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647,
+                "description": "Issue number within the workspace."
+              },
+              "creatorId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Creator’s user ID, if available."
+              },
+              "createdAt": {
+                "type": "string",
+                "description": "Time the issue was created."
+              },
+              "updatedAt": {
+                "type": "string",
+                "description": "Time the issue was last updated."
+              },
+              "childCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Number of child issues."
+              },
+              "completedChildCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Number of completed child issues."
+              }
+            },
+            "required": [
+              "title",
+              "description",
+              "status",
+              "priority",
+              "assigneeId",
+              "labelIds",
+              "dueDate",
+              "parentNumber",
+              "id",
+              "number",
+              "creatorId",
+              "createdAt",
+              "updatedAt",
+              "childCount",
+              "completedChildCount"
+            ],
+            "additionalProperties": false,
+            "description": "Response data."
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Create issue response",
+        "description": "Created issue with its assigned number."
+      },
+      "CreateIssueBody": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Issue title."
+          },
+          "description": {
+            "description": "Issue description.",
+            "type": "string",
+            "maxLength": 50000
+          },
+          "status": {
+            "description": "Issue status.",
+            "type": "string",
+            "enum": ["open", "in_progress", "done"]
+          },
+          "priority": {
+            "description": "Issue priority: low, medium, high, urgent, or null for none.",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["low", "medium", "high", "urgent"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assigneeId": {
+            "description": "Workspace member’s user ID, or null for unassigned.",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "labelIds": {
+            "description": "Complete set of label IDs from List issues.",
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          "dueDate": {
+            "description": "Due date in YYYY-MM-DD format, or null for none.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parentNumber": {
+            "description": "Parent issue number, or null for a top-level issue.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["title"],
+        "additionalProperties": false,
+        "title": "Create issue request",
+        "description": "Initial issue fields.",
+        "examples": [
+          {
+            "title": "Review release notes",
+            "priority": "high"
+          }
+        ]
+      },
+      "GetIssueResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "issue": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "description": "Issue title."
+                  },
+                  "description": {
+                    "description": "Issue description.",
+                    "type": "string",
+                    "maxLength": 50000
+                  },
+                  "status": {
+                    "description": "Issue status.",
+                    "type": "string",
+                    "enum": ["open", "in_progress", "done"]
+                  },
+                  "priority": {
+                    "description": "Issue priority: low, medium, high, urgent, or null for none.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["low", "medium", "high", "urgent"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "assigneeId": {
+                    "description": "Workspace member’s user ID, or null for unassigned.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "labelIds": {
+                    "description": "Complete set of label IDs from List issues.",
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
+                  },
+                  "dueDate": {
+                    "description": "Due date in YYYY-MM-DD format, or null for none.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "parentNumber": {
+                    "description": "Parent issue number, or null for a top-level issue.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "Issue ID."
+                  },
+                  "number": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647,
+                    "description": "Issue number within the workspace."
+                  },
+                  "creatorId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Creator’s user ID, if available."
+                  },
+                  "createdAt": {
+                    "type": "string",
+                    "description": "Time the issue was created."
+                  },
+                  "updatedAt": {
+                    "type": "string",
+                    "description": "Time the issue was last updated."
+                  },
+                  "childCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Number of child issues."
+                  },
+                  "completedChildCount": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Number of completed child issues."
+                  }
+                },
+                "required": [
+                  "title",
+                  "description",
+                  "status",
+                  "priority",
+                  "assigneeId",
+                  "labelIds",
+                  "dueDate",
+                  "parentNumber",
+                  "id",
+                  "number",
+                  "creatorId",
+                  "createdAt",
+                  "updatedAt",
+                  "childCount",
+                  "completedChildCount"
+                ],
+                "additionalProperties": false,
+                "description": "Requested issue."
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "description": "Label name."
+                    },
+                    "color": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-f]{6}$",
+                      "description": "Label color in #RRGGBB format."
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "description": "Label ID."
+                    }
+                  },
+                  "required": ["name", "color", "id"],
+                  "additionalProperties": false
+                },
+                "description": "All issue labels in the workspace."
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500,
+                      "description": "Issue title."
+                    },
+                    "description": {
+                      "description": "Issue description.",
+                      "type": "string",
+                      "maxLength": 50000
+                    },
+                    "status": {
+                      "description": "Issue status.",
+                      "type": "string",
+                      "enum": ["open", "in_progress", "done"]
+                    },
+                    "priority": {
+                      "description": "Issue priority: low, medium, high, urgent, or null for none.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["low", "medium", "high", "urgent"]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "assigneeId": {
+                      "description": "Workspace member’s user ID, or null for unassigned.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "labelIds": {
+                      "description": "Complete set of label IDs from List issues.",
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      }
+                    },
+                    "dueDate": {
+                      "description": "Due date in YYYY-MM-DD format, or null for none.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "parentNumber": {
+                      "description": "Parent issue number, or null for a top-level issue.",
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 2147483647
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "description": "Issue ID."
+                    },
+                    "number": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 2147483647,
+                      "description": "Issue number within the workspace."
+                    },
+                    "creatorId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Creator’s user ID, if available."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "description": "Time the issue was created."
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "description": "Time the issue was last updated."
+                    },
+                    "childCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "Number of child issues."
+                    },
+                    "completedChildCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "Number of completed child issues."
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "description",
+                    "status",
+                    "priority",
+                    "assigneeId",
+                    "labelIds",
+                    "dueDate",
+                    "parentNumber",
+                    "id",
+                    "number",
+                    "creatorId",
+                    "createdAt",
+                    "updatedAt",
+                    "childCount",
+                    "completedChildCount"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Child issues."
+              },
+              "comments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "description": "Entry ID."
+                    },
+                    "body": {
+                      "type": "string",
+                      "description": "Comment or activity text."
+                    },
+                    "userId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Author’s user ID, if available."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "description": "Time the entry was created."
+                    }
+                  },
+                  "required": ["id", "body", "userId", "createdAt"],
+                  "additionalProperties": false
+                },
+                "description": "Comments on the issue."
+              },
+              "activity": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "description": "Entry ID."
+                    },
+                    "body": {
+                      "type": "string",
+                      "description": "Comment or activity text."
+                    },
+                    "userId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Author’s user ID, if available."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "description": "Time the entry was created."
+                    }
+                  },
+                  "required": ["id", "body", "userId", "createdAt"],
+                  "additionalProperties": false
+                },
+                "description": "Recorded changes to the issue."
+              },
+              "commentsTruncated": {
+                "type": "boolean",
+                "description": "Whether additional comments were omitted."
+              },
+              "activityTruncated": {
+                "type": "boolean",
+                "description": "Whether additional activity was omitted."
+              }
+            },
+            "required": [
+              "issue",
+              "labels",
+              "children",
+              "comments",
+              "activity",
+              "commentsTruncated",
+              "activityTruncated"
+            ],
+            "additionalProperties": false,
+            "description": "Response data."
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Get issue response",
+        "description": "Issue details and recent history."
+      },
+      "UpdateIssueResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "Issue title."
+              },
+              "description": {
+                "description": "Issue description.",
+                "type": "string",
+                "maxLength": 50000
+              },
+              "status": {
+                "description": "Issue status.",
+                "type": "string",
+                "enum": ["open", "in_progress", "done"]
+              },
+              "priority": {
+                "description": "Issue priority: low, medium, high, urgent, or null for none.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["low", "medium", "high", "urgent"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "assigneeId": {
+                "description": "Workspace member’s user ID, or null for unassigned.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "labelIds": {
+                "description": "Complete set of label IDs from List issues.",
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "dueDate": {
+                "description": "Due date in YYYY-MM-DD format, or null for none.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "parentNumber": {
+                "description": "Parent issue number, or null for a top-level issue.",
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2147483647
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255,
+                "description": "Issue ID."
+              },
+              "number": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647,
+                "description": "Issue number within the workspace."
+              },
+              "creatorId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Creator’s user ID, if available."
+              },
+              "createdAt": {
+                "type": "string",
+                "description": "Time the issue was created."
+              },
+              "updatedAt": {
+                "type": "string",
+                "description": "Time the issue was last updated."
+              },
+              "childCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Number of child issues."
+              },
+              "completedChildCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Number of completed child issues."
+              }
+            },
+            "required": [
+              "title",
+              "description",
+              "status",
+              "priority",
+              "assigneeId",
+              "labelIds",
+              "dueDate",
+              "parentNumber",
+              "id",
+              "number",
+              "creatorId",
+              "createdAt",
+              "updatedAt",
+              "childCount",
+              "completedChildCount"
+            ],
+            "additionalProperties": false,
+            "description": "Response data."
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Update issue response",
+        "description": "Issue after the changes."
+      },
+      "UpdateIssueBody": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Issue title."
+          },
+          "description": {
+            "description": "Issue description.",
+            "type": "string",
+            "maxLength": 50000
+          },
+          "status": {
+            "description": "Issue status.",
+            "type": "string",
+            "enum": ["open", "in_progress", "done"]
+          },
+          "priority": {
+            "description": "Issue priority: low, medium, high, urgent, or null for none.",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["low", "medium", "high", "urgent"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assigneeId": {
+            "description": "Workspace member’s user ID, or null for unassigned.",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "labelIds": {
+            "description": "Complete set of label IDs from List issues.",
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          "dueDate": {
+            "description": "Due date in YYYY-MM-DD format, or null for none.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parentNumber": {
+            "description": "Parent issue number, or null for a top-level issue.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "title": "Update issue request",
+        "description": "Fields to change.",
+        "examples": [
+          {
+            "status": "done"
+          }
+        ]
+      },
+      "DeleteIssueResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "deleted": {
+                "type": "boolean",
+                "const": true,
+                "description": "The issue was deleted."
+              }
+            },
+            "required": ["deleted"],
+            "additionalProperties": false,
+            "description": "Response data."
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Delete issue response",
+        "description": "Deletion confirmation."
+      },
+      "AddIssueCommentResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255,
+                "description": "Entry ID."
+              },
+              "body": {
+                "type": "string",
+                "description": "Comment or activity text."
+              },
+              "userId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Author’s user ID, if available."
+              },
+              "createdAt": {
+                "type": "string",
+                "description": "Time the entry was created."
+              }
+            },
+            "required": ["id", "body", "userId", "createdAt"],
+            "additionalProperties": false,
+            "description": "Response data."
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false,
+        "title": "Add issue comment response",
+        "description": "New comment on the issue."
+      },
+      "AddIssueCommentBody": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "Comment text."
+          }
+        },
+        "required": ["body"],
+        "additionalProperties": false,
+        "title": "Add issue comment request",
+        "description": "Comment to add."
       }
     }
   },

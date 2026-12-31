@@ -247,6 +247,36 @@
         "apps/sim/lib/api/contracts/index.ts": 79
       }
     },
+    "app/workspace/[workspaceId]/issues/[number]/page.tsx": {
+      "modules": 1426,
+      "gateways": {
+        "apps/sim/app/workspace/[workspaceId]/issues/[number]/issue-view.tsx": 1417,
+        "apps/sim/app/workspace/[workspaceId]/providers/workspace-permissions-provider.tsx": 1235,
+        "apps/sim/app/workspace/providers/socket-provider.tsx": 1224,
+        "apps/sim/triggers/index.ts": 651,
+        "apps/sim/triggers/registry.ts": 649,
+        "apps/sim/blocks/registry.ts": 454,
+        "apps/sim/lib/api/contracts/index.ts": 59,
+        "apps/sim/stores/workflows/registry/store.ts": 49
+      }
+    },
+    "app/workspace/[workspaceId]/issues/loading.tsx": {
+      "modules": 17,
+      "gateways": {}
+    },
+    "app/workspace/[workspaceId]/issues/page.tsx": {
+      "modules": 1463,
+      "gateways": {
+        "apps/sim/app/workspace/[workspaceId]/issues/issues.tsx": 1445,
+        "apps/sim/app/workspace/[workspaceId]/providers/workspace-permissions-provider.tsx": 1231,
+        "apps/sim/app/workspace/providers/socket-provider.tsx": 1220,
+        "apps/sim/triggers/index.ts": 651,
+        "apps/sim/triggers/registry.ts": 649,
+        "apps/sim/blocks/registry.ts": 454,
+        "apps/sim/lib/api/contracts/index.ts": 59,
+        "apps/sim/stores/workflows/registry/store.ts": 47
+      }
+    },
     "app/workspace/[workspaceId]/knowledge/[id]/[documentId]/loading.tsx": {
       "modules": 19,
       "gateways": {}

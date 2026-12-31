@@ -90,6 +90,8 @@ export const ROUTE_FAMILIES = [
   '/workspace/[workspaceId]/integrations',
   '/workspace/[workspaceId]/integrations/[block]',
   '/workspace/[workspaceId]/integrations/connected/[credentialId]',
+  '/workspace/[workspaceId]/issues',
+  '/workspace/[workspaceId]/issues/[number]',
   '/workspace/[workspaceId]/knowledge',
   '/workspace/[workspaceId]/knowledge/[id]',
   '/workspace/[workspaceId]/knowledge/[id]/[documentId]',

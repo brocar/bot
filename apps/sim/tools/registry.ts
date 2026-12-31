@@ -3425,6 +3425,14 @@ import {
   iruUpdateLocationTool,
 } from '@/tools/iru'
 import {
+  issuesCommentTool,
+  issuesCreateTool,
+  issuesDeleteTool,
+  issuesGetTool,
+  issuesListTool,
+  issuesUpdateTool,
+} from '@/tools/issues'
+import {
   jamaCreateCommentTool,
   jamaCreateItemTool,
   jamaCreateRelationshipTool,
@@ -8741,6 +8749,12 @@ export const tools: Record<string, ExecutableToolConfig> = {
   iru_unlock_account: iruUnlockAccountTool,
   iru_update_device: iruUpdateDeviceTool,
   iru_update_location: iruUpdateLocationTool,
+  issues_comment: issuesCommentTool,
+  issues_create: issuesCreateTool,
+  issues_delete: issuesDeleteTool,
+  issues_get: issuesGetTool,
+  issues_list: issuesListTool,
+  issues_update: issuesUpdateTool,
   jina_read_url: jinaReadUrlTool,
   jina_search: jinaSearchTool,
   ketch_get_consent: ketchGetConsentTool,

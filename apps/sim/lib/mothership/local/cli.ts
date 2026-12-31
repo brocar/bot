@@ -7,6 +7,7 @@ const COMMAND_GROUPS = new Set([
   'blocks',
   'cli',
   'files',
+  'issues',
   'knowledge',
   'logs',
   'tables',
@@ -16,6 +17,19 @@ const COMMAND_GROUPS = new Set([
 
 /** Only CLI arguments come from the model. Chat supplies the workspace and identity. */
 export const cliInput = z.strictObject({ args: AgentCliCliInvocation.shape.argv })
+
+/** Semantic operations accept unknown keys but ignore raw canvas configuration. */
+const workflowEdits = z.array(
+  z.object({
+    params: z
+      .record(z.string(), z.unknown())
+      .refine((params) => !('data' in params || 'subBlocks' in params || 'position' in params), {
+        message:
+          'Put block fields in params.inputs, not params.data or params.subBlocks. Omit params.position and use the default targeted layout.',
+      })
+      .optional(),
+  })
+)
 
 /** Build the same request for the permission checkpoint and the embedded CLI handler. */
 export function translateCli(args: Record<string, unknown>): {
@@ -39,6 +53,15 @@ export function translateCli(args: Record<string, unknown>): {
     throw new Error(
       'Unsupported local sim_cli command. Check the command and its flags with --help.'
     )
+  }
+
+  if (command?.operations.includes('applyWorkflowOperations')) {
+    const index = argv.findIndex((token) => /^--operations(?:=|$)/.test(token))
+    if (index >= 0) {
+      const value =
+        argv[index] === '--operations' ? argv[index + 1] : argv[index].slice('--operations='.length)
+      if (value && !value.startsWith('@')) workflowEdits.parse(JSON.parse(value))
+    }
   }
 
   const request: AgentCliRequest = { invocation: { kind: 'cli', argv } }

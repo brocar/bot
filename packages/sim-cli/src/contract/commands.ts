@@ -4,6 +4,12 @@ const ORGANIZATION_FLAG = {
   organizationId: { name: 'organization', describe: 'Organization identifier' },
 } as const
 
+const ISSUE_FLAGS = {
+  priority: { nullable: true },
+  assigneeId: { nullable: true },
+  dueDate: { nullable: true },
+} as const
+
 const ACCESS_GRANT_FLAGS = {
   ...ORGANIZATION_FLAG,
   grantId: { name: 'grant', describe: 'Access grant identifier' },
@@ -513,6 +519,10 @@ export const CLI_CONTRACT: CliContract = {
       'This deletes the connector; --delete-documents also deletes its synchronized documents.',
   },
   deleteFile: { confirm: 'This archives the file.' },
+  createIssue: { flags: ISSUE_FLAGS },
+  updateIssue: { flags: ISSUE_FLAGS },
+  deleteIssue: { confirm: 'This deletes the issue and moves its children to the top level.' },
+  addIssueComment: { command: 'issues comment' },
   deleteCredential: {
     confirm: 'This disconnects the credential and removes its stored authentication.',
   },

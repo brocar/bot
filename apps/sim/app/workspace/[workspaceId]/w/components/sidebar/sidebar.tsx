@@ -31,6 +31,7 @@ import {
   Database,
   Files,
   Integration,
+  ListChecks,
   MoreHorizontal,
   PanelLeft,
   Plus,
@@ -798,6 +799,13 @@ export const Sidebar = memo(function Sidebar({
   const workspaceNavItems = useMemo(
     () =>
       [
+        {
+          id: 'issues',
+          label: 'Issues',
+          icon: ListChecks,
+          href: `/workspace/${workspaceId}/issues`,
+          restricted: false,
+        },
         {
           id: 'tables',
           label: 'Tables',

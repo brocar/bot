@@ -1,0 +1,6 @@
+export { issuesCommentTool } from './comment'
+export { issuesCreateTool } from './create'
+export { issuesDeleteTool } from './delete'
+export { issuesGetTool } from './get'
+export { issuesListTool } from './list'
+export { issuesUpdateTool } from './update'

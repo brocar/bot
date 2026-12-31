@@ -219,6 +219,7 @@ import {
 } from '@/blocks/blocks/intercom'
 import { IntuneBlock, IntuneBlockMeta } from '@/blocks/blocks/intune'
 import { IruBlock, IruBlockMeta } from '@/blocks/blocks/iru'
+import { IssuesBlock } from '@/blocks/blocks/issues'
 import { JamaBlock, JamaBlockMeta } from '@/blocks/blocks/jama'
 import { JamfBlock, JamfBlockMeta } from '@/blocks/blocks/jamf'
 import { JinaBlock, JinaBlockMeta } from '@/blocks/blocks/jina'
@@ -734,6 +735,7 @@ export const BLOCK_REGISTRY: Record<string, BlockConfig> = {
   intercom_v3: IntercomV3Block,
   intune: IntuneBlock,
   iru: IruBlock,
+  issues: IssuesBlock,
   jama: JamaBlock,
   jamf: JamfBlock,
   jina: JinaBlock,

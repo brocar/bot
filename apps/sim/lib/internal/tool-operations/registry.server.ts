@@ -798,6 +798,15 @@ const WINDCHILL_TOOL_IDS = [
   'windchill_upload_attachments',
 ] as const
 
+const ISSUES_TOOL_IDS = [
+  'issues_list',
+  'issues_get',
+  'issues_create',
+  'issues_update',
+  'issues_delete',
+  'issues_comment',
+] as const
+
 const TABLE_TOOL_IDS = [
   'table_create',
   'table_list',
@@ -1838,6 +1847,10 @@ registerFamily(handlerLoaders, GMAIL_TOOL_IDS, async () => {
 registerFamily(handlerLoaders, WINDCHILL_TOOL_IDS, async () => {
   return (await import('@/lib/internal/windchill/execute-tool')).executeWindchillTool
 })
+registerFamily(handlerLoaders, ISSUES_TOOL_IDS, async () => {
+  return (await import('@/lib/internal/issues/execute-tool')).executeIssuesTool
+})
+
 registerFamily(handlerLoaders, TABLE_TOOL_IDS, async () => {
   return (await import('@/lib/internal/table/execute-tool')).executeTableTool
 })

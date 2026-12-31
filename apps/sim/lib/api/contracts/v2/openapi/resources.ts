@@ -35,6 +35,7 @@ import { v2GetMetaContract } from '@/lib/api/contracts/v2/meta'
 import { accessGrantOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/access-grants'
 import { accessRequestOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/access-requests'
 import { credentialMemberOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/credential-members'
+import { issueOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/issues'
 import { organizationUsageOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/organization-usage'
 import { organizationWebhookOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/organization-webhooks'
 import { organizationOpenApiRoutes } from '@/lib/api/contracts/v2/openapi/organizations'
@@ -2571,6 +2572,7 @@ const declaredRoutes = [
   ...accessRequestOpenApiRoutes,
   ...accessGrantOpenApiRoutes,
   ...sourceCatalogOpenApiRoutes,
+  ...issueOpenApiRoutes,
 ] as const
 
 const routes = declaredRoutes.map(withRequestBodyErrors)
@@ -2580,7 +2582,7 @@ export const resourcesOpenApiDocument = defineOpenApiDocument({
   info: {
     title: 'Sim API v2 — resources',
     description:
-      'Version 2 of the Sim REST API for workspace metadata, members, MCP servers, skills, custom tools, sandboxes, credentials, write-only secrets, organization permission groups, and the block, tool, and connector-type catalogs.',
+      'Version 2 of the Sim REST API for workspace metadata, members, issues, MCP servers, skills, custom tools, sandboxes, credentials, write-only secrets, organization permission groups, and the block, tool, and connector-type catalogs.',
     version: '2.0.0',
     contact: {
       name: 'Sim Support',
@@ -2619,6 +2621,10 @@ export const resourcesOpenApiDocument = defineOpenApiDocument({
     {
       name: 'Workspaces',
       description: 'Read workspace metadata and its effective member roster.',
+    },
+    {
+      name: 'Issues',
+      description: 'Manage workspace issues, child issues, and comments.',
     },
     {
       name: 'MCP Servers',

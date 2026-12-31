@@ -282,6 +282,28 @@ export type AddAccessGrantMembersResponse = {
   data: AddAccessGrantMembersResponseRef1
 }
 
+/** `POST /api/v2/issues/[number]/comments` */
+export type AddIssueCommentParams = {
+  number: number
+}
+
+export type AddIssueCommentQuery = {
+  workspaceId: string
+}
+
+export type AddIssueCommentBody = {
+  body: string
+}
+
+export type AddIssueCommentResponse = {
+  data: {
+    id: string
+    body: string
+    userId: string | null
+    createdAt: string
+  }
+}
+
 /** `POST /api/v2/organizations/[organizationId]/domains` */
 export type AddOrganizationDomainParams = {
   organizationId: string
@@ -3616,6 +3638,42 @@ export type CreateFileUploadPartUrlsResponse = {
   data: CreateFileUploadPartUrlsResponseRef1
 }
 
+/** `POST /api/v2/issues` */
+export type CreateIssueQuery = {
+  workspaceId: string
+}
+
+export type CreateIssueBody = {
+  title: string
+  description?: string
+  status?: 'open' | 'in_progress' | 'done'
+  priority?: 'low' | 'medium' | 'high' | 'urgent' | null
+  assigneeId?: string | null
+  labelIds?: Array<string>
+  dueDate?: string | null
+  parentNumber?: number | null
+}
+
+export type CreateIssueResponse = {
+  data: {
+    title: string
+    description: string
+    status: 'open' | 'in_progress' | 'done'
+    priority: 'low' | 'medium' | 'high' | 'urgent' | null
+    assigneeId: string | null
+    labelIds: Array<string>
+    dueDate: string | null
+    parentNumber: number | null
+    id: string
+    number: number
+    creatorId: string | null
+    createdAt: string
+    updatedAt: string
+    childCount: number
+    completedChildCount: number
+  }
+}
+
 /** `POST /api/v2/knowledge` */
 export type CreateKnowledgeBaseQuery = Record<string, never>
 
@@ -6353,6 +6411,21 @@ export type DeleteFileVersionResponse = {
   data: DeleteFileVersionResponseRef0
 }
 
+/** `DELETE /api/v2/issues/[number]` */
+export type DeleteIssueParams = {
+  number: number
+}
+
+export type DeleteIssueQuery = {
+  workspaceId: string
+}
+
+export type DeleteIssueResponse = {
+  data: {
+    deleted: true
+  }
+}
+
 /** `DELETE /api/v2/knowledge/[knowledgeBaseId]` */
 export type DeleteKnowledgeBaseParams = {
   knowledgeBaseId: string
@@ -8444,6 +8517,73 @@ type GetFileVersionResponseRef0 = {
 
 export type GetFileVersionResponse = {
   data: GetFileVersionResponseRef0
+}
+
+/** `GET /api/v2/issues/[number]` */
+export type GetIssueParams = {
+  number: number
+}
+
+export type GetIssueQuery = {
+  workspaceId: string
+}
+
+export type GetIssueResponse = {
+  data: {
+    issue: {
+      title: string
+      description: string
+      status: 'open' | 'in_progress' | 'done'
+      priority: 'low' | 'medium' | 'high' | 'urgent' | null
+      assigneeId: string | null
+      labelIds: Array<string>
+      dueDate: string | null
+      parentNumber: number | null
+      id: string
+      number: number
+      creatorId: string | null
+      createdAt: string
+      updatedAt: string
+      childCount: number
+      completedChildCount: number
+    }
+    labels: Array<{
+      name: string
+      color: string
+      id: string
+    }>
+    children: Array<{
+      title: string
+      description: string
+      status: 'open' | 'in_progress' | 'done'
+      priority: 'low' | 'medium' | 'high' | 'urgent' | null
+      assigneeId: string | null
+      labelIds: Array<string>
+      dueDate: string | null
+      parentNumber: number | null
+      id: string
+      number: number
+      creatorId: string | null
+      createdAt: string
+      updatedAt: string
+      childCount: number
+      completedChildCount: number
+    }>
+    comments: Array<{
+      id: string
+      body: string
+      userId: string | null
+      createdAt: string
+    }>
+    activity: Array<{
+      id: string
+      body: string
+      userId: string | null
+      createdAt: string
+    }>
+    commentsTruncated: boolean
+    activityTruncated: boolean
+  }
 }
 
 /** `GET /api/v2/knowledge/[knowledgeBaseId]` */
@@ -13116,6 +13256,45 @@ type ListFileVersionsResponseRef0 = {
 export type ListFileVersionsResponse = {
   data: Array<ListFileVersionsResponseRef0>
   nextCursor: string | null
+}
+
+/** `GET /api/v2/issues` */
+export type ListIssuesQuery = {
+  workspaceId: string
+  search?: string
+  status?: 'open' | 'in_progress' | 'done'
+  assigneeId?: string
+  labelId?: string
+  page?: number
+  limit?: number
+}
+
+export type ListIssuesResponse = {
+  data: {
+    issues: Array<{
+      title: string
+      description: string
+      status: 'open' | 'in_progress' | 'done'
+      priority: 'low' | 'medium' | 'high' | 'urgent' | null
+      assigneeId: string | null
+      labelIds: Array<string>
+      dueDate: string | null
+      parentNumber: number | null
+      id: string
+      number: number
+      creatorId: string | null
+      createdAt: string
+      updatedAt: string
+      childCount: number
+      completedChildCount: number
+    }>
+    labels: Array<{
+      name: string
+      color: string
+      id: string
+    }>
+    hasMore: boolean
+  }
 }
 
 /** `GET /api/v2/knowledge` */
@@ -21348,6 +21527,46 @@ export type UpdateFileContentResponse = {
   data: UpdateFileContentResponseRef0
 }
 
+/** `PATCH /api/v2/issues/[number]` */
+export type UpdateIssueParams = {
+  number: number
+}
+
+export type UpdateIssueQuery = {
+  workspaceId: string
+}
+
+export type UpdateIssueBody = {
+  title?: string
+  description?: string
+  status?: 'open' | 'in_progress' | 'done'
+  priority?: 'low' | 'medium' | 'high' | 'urgent' | null
+  assigneeId?: string | null
+  labelIds?: Array<string>
+  dueDate?: string | null
+  parentNumber?: number | null
+}
+
+export type UpdateIssueResponse = {
+  data: {
+    title: string
+    description: string
+    status: 'open' | 'in_progress' | 'done'
+    priority: 'low' | 'medium' | 'high' | 'urgent' | null
+    assigneeId: string | null
+    labelIds: Array<string>
+    dueDate: string | null
+    parentNumber: number | null
+    id: string
+    number: number
+    creatorId: string | null
+    createdAt: string
+    updatedAt: string
+    childCount: number
+    completedChildCount: number
+  }
+}
+
 /** `PATCH /api/v2/knowledge/[knowledgeBaseId]` */
 export type UpdateKnowledgeBaseParams = {
   knowledgeBaseId: string
@@ -23295,6 +23514,20 @@ export const V2_OPERATIONS = {
       },
     },
   },
+  addIssueComment: {
+    method: 'POST',
+    path: '/api/v2/issues/[number]/comments',
+    pathParams: ['number'] as const,
+    pathParamDocs: { number: 'Issue number in the workspace, without the # prefix.' },
+    responseMode: 'json',
+    summary: 'Add issue comment',
+    query: {
+      workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the issues.' },
+    },
+    body: {
+      body: { kind: 'string', required: true, describe: 'Comment text.' },
+    },
+  },
   addOrganizationDomain: {
     method: 'POST',
     path: '/api/v2/organizations/[organizationId]/domains',
@@ -24321,6 +24554,40 @@ export const V2_OPERATIONS = {
         kind: 'string',
         required: true,
         describe: 'Signed upload control token returned when the upload session was created.',
+      },
+    },
+  },
+  createIssue: {
+    method: 'POST',
+    path: '/api/v2/issues',
+    pathParams: [] as const,
+    responseMode: 'json',
+    summary: 'Create issue',
+    query: {
+      workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the issues.' },
+    },
+    body: {
+      title: { kind: 'string', required: true, describe: 'Issue title.' },
+      description: { kind: 'string', describe: 'Issue description.' },
+      status: {
+        kind: 'enum',
+        values: ['open', 'in_progress', 'done'] as const,
+        describe: 'Issue status.',
+      },
+      priority: {
+        kind: 'enum',
+        describe: 'Issue priority: low, medium, high, urgent, or null for none.',
+      },
+      assigneeId: {
+        kind: 'string',
+        describe: 'Workspace member’s user ID, or null for unassigned.',
+      },
+      labelIds: { kind: 'array', describe: 'Complete set of label IDs from List issues.' },
+      dueDate: { kind: 'string', describe: 'Due date in YYYY-MM-DD format, or null for none.' },
+      parentNumber: {
+        kind: 'integer',
+        nullable: true,
+        describe: 'Parent issue number, or null for a top-level issue.',
       },
     },
   },
@@ -25506,6 +25773,17 @@ export const V2_OPERATIONS = {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
     },
   },
+  deleteIssue: {
+    method: 'DELETE',
+    path: '/api/v2/issues/[number]',
+    pathParams: ['number'] as const,
+    pathParamDocs: { number: 'Issue number in the workspace, without the # prefix.' },
+    responseMode: 'json',
+    summary: 'Delete issue',
+    query: {
+      workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the issues.' },
+    },
+  },
   deleteKnowledgeBase: {
     method: 'DELETE',
     path: '/api/v2/knowledge/[knowledgeBaseId]',
@@ -26619,6 +26897,17 @@ export const V2_OPERATIONS = {
     summary: 'Get file version',
     query: {
       workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the file.' },
+    },
+  },
+  getIssue: {
+    method: 'GET',
+    path: '/api/v2/issues/[number]',
+    pathParams: ['number'] as const,
+    pathParamDocs: { number: 'Issue number in the workspace, without the # prefix.' },
+    responseMode: 'json',
+    summary: 'Get issue',
+    query: {
+      workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the issues.' },
     },
   },
   getKnowledgeBase: {
@@ -28532,6 +28821,35 @@ export const V2_OPERATIONS = {
         kind: 'string',
         describe:
           'Opaque cursor from the previous page. Send it back with the same sort and filters; only `limit` may change. Change anything else and pagination must restart without a cursor.',
+      },
+    },
+  },
+  listIssues: {
+    method: 'GET',
+    path: '/api/v2/issues',
+    pathParams: [] as const,
+    responseMode: 'json',
+    summary: 'List issues and workspace labels',
+    query: {
+      workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the issues.' },
+      search: { kind: 'string', describe: 'Search by title or issue number, such as #42.' },
+      status: {
+        kind: 'enum',
+        values: ['open', 'in_progress', 'done'] as const,
+        describe: 'Filter by issue status.',
+      },
+      assigneeId: {
+        kind: 'string',
+        describe: 'Filter by the assigned workspace member’s user ID.',
+      },
+      labelId: { kind: 'string', describe: 'Filter by a label ID from List issues.' },
+      page: { kind: 'integer', maximum: 1000000, describe: 'Page number, starting at 1.' },
+      limit: {
+        kind: 'integer',
+        default: 50,
+        maximum: 100,
+        describe:
+          'Maximum issues to return per page. Must be a whole number from 1 to 100. Defaults to 50.',
       },
     },
   },
@@ -33272,6 +33590,41 @@ export const V2_OPERATIONS = {
         kind: 'string',
         describe:
           'Revision from Get file metadata or an earlier write; the request is refused with `409` when the content moved on.',
+      },
+    },
+  },
+  updateIssue: {
+    method: 'PATCH',
+    path: '/api/v2/issues/[number]',
+    pathParams: ['number'] as const,
+    pathParamDocs: { number: 'Issue number in the workspace, without the # prefix.' },
+    responseMode: 'json',
+    summary: 'Update issue',
+    query: {
+      workspaceId: { kind: 'string', required: true, describe: 'Workspace that owns the issues.' },
+    },
+    body: {
+      title: { kind: 'string', describe: 'Issue title.' },
+      description: { kind: 'string', describe: 'Issue description.' },
+      status: {
+        kind: 'enum',
+        values: ['open', 'in_progress', 'done'] as const,
+        describe: 'Issue status.',
+      },
+      priority: {
+        kind: 'enum',
+        describe: 'Issue priority: low, medium, high, urgent, or null for none.',
+      },
+      assigneeId: {
+        kind: 'string',
+        describe: 'Workspace member’s user ID, or null for unassigned.',
+      },
+      labelIds: { kind: 'array', describe: 'Complete set of label IDs from List issues.' },
+      dueDate: { kind: 'string', describe: 'Due date in YYYY-MM-DD format, or null for none.' },
+      parentNumber: {
+        kind: 'integer',
+        nullable: true,
+        describe: 'Parent issue number, or null for a top-level issue.',
       },
     },
   },

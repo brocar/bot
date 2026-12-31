@@ -9968,6 +9968,105 @@ export const knowledgeConnectorSyncLog = pgTable(
   })
 )
 
+/** Issue numbers stay reserved after soft deletion. */
+export const issue = pgTable(
+  'issue',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    status: text('status').notNull().default('open'),
+    priority: text('priority'),
+    assigneeId: text('assignee_id').references(() => user.id, { onDelete: 'set null' }),
+    labelIds: text('label_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    dueDate: date('due_date', { mode: 'string' }),
+    parentId: text('parent_id').references((): AnyPgColumn => issue.id, { onDelete: 'set null' }),
+    creatorId: text('creator_id').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at'),
+  },
+  (table) => ({
+    workspaceNumberUnique: uniqueIndex('issue_workspace_number_unique').on(
+      table.workspaceId,
+      table.number
+    ),
+    workspaceUpdatedIdx: index('issue_workspace_updated_idx')
+      .on(table.workspaceId, table.updatedAt, table.id)
+      .where(sql`${table.deletedAt} IS NULL`),
+    parentIdx: index('issue_parent_idx').on(table.parentId),
+    assigneeIdx: index('issue_assignee_idx').on(table.assigneeId),
+    creatorIdx: index('issue_creator_idx').on(table.creatorId),
+  })
+)
+
+export const issueLabel = pgTable(
+  'issue_label',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    color: text('color').notNull(),
+  },
+  (table) => ({
+    workspaceNameUnique: uniqueIndex('issue_label_workspace_name_unique').on(
+      table.workspaceId,
+      sql`lower(${table.name})`
+    ),
+  })
+)
+
+export const issueComment = pgTable(
+  'issue_comment',
+  {
+    id: text('id').primaryKey(),
+    issueId: text('issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => ({
+    issueCreatedIdx: index('issue_comment_issue_created_idx').on(
+      table.issueId,
+      table.createdAt,
+      table.id
+    ),
+    userIdx: index('issue_comment_user_idx').on(table.userId),
+  })
+)
+
+export const issueActivity = pgTable(
+  'issue_activity',
+  {
+    id: text('id').primaryKey(),
+    issueId: text('issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => ({
+    issueCreatedIdx: index('issue_activity_issue_created_idx').on(
+      table.issueId,
+      table.createdAt,
+      table.id
+    ),
+    userIdx: index('issue_activity_user_idx').on(table.userId),
+  })
+)
+
 /**
  * User-defined table definitions
  * Stores schema and metadata for custom tables created by users

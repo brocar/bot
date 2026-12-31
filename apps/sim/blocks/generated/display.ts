@@ -5,6 +5,7 @@ import {
   FormInput,
   GridOffset,
   Library,
+  ListChecks,
   Play,
   Rocket,
   Table,
@@ -2112,6 +2113,13 @@ export const BLOCK_DISPLAY: Readonly<Record<string, BlockDisplay>> = {
     icon: IntuneIcon,
   },
   iru: { type: 'iru', name: 'Iru', category: 'tools', bgColor: '#FFFFFF', icon: IruIcon },
+  issues: {
+    type: 'issues',
+    name: 'Issues',
+    category: 'blocks',
+    bgColor: '#0C0C0C',
+    icon: ListChecks,
+  },
   jama: {
     type: 'jama',
     name: 'Jama Connect',
