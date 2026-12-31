@@ -118,7 +118,7 @@ export function IssueProperties({
               fullWidth
               multiSelect
               searchable
-              placeholder='Select labels'
+              displayLabel={selected.length ? 'Edit labels' : 'Select labels'}
               searchPlaceholder='Search labels...'
               options={labels.map(({ id, name }) => ({ value: id, label: name, disabled }))}
               multiSelectValues={labelIds}
